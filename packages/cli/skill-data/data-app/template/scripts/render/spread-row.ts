@@ -70,6 +70,18 @@ export function spreadRowFacts(page: PageHelpers) {
     el.textContent.trim() === "" && !el.matches(CONTROL) ? null : page.textOf(el);
   const shareRow = (a: DOMRect, b: DOMRect) =>
     Math.abs(page.middleOf(a) - page.middleOf(b)) <= Math.max(a.height, b.height) / 2 + ROW_SLACK;
+  // Two fields side by side, each a label over a control of its own, are a form's columns, not a
+  // row: the first part around a label that holds a control, short of the part both share, sets
+  // that control under the label.
+  const labelsField = (text: Element, box: DOMRect, other: Element) => {
+    for (let at = text.parentElement; at !== null && !at.contains(other); at = at.parentElement) {
+      const control = at.querySelector(CONTROL);
+      if (control !== null) {
+        return control.getBoundingClientRect().top >= box.bottom - SLACK;
+      }
+    }
+    return false;
+  };
   const headEnd = (inCard: typeof boxes, card: Element) => {
     const anchor =
       page.titleOf(card)?.getBoundingClientRect() ??
@@ -103,9 +115,11 @@ export function spreadRowFacts(page: PageHelpers) {
         const bottom = Math.max(page.middleOf(left.box), page.middleOf(right.box)) + SLACK;
         const band = { left: left.box.right, right: right.box.left, top, bottom };
         const crossed = inCard.some((other) => page.overlaps(band, other.box));
+        const fields =
+          labelsField(left.el, left.box, right.el) && labelsField(right.el, right.box, left.el);
         // A name and the detail under it both reach the same figure: one row.
         const key = `${round(right.box.left)} ${round(right.box.top)}`;
-        if (crossed || seen.has(key)) {
+        if (crossed || fields || seen.has(key)) {
           continue;
         }
         seen.add(key);
