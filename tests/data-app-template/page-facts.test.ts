@@ -272,6 +272,13 @@ describe("collectFacts", () => {
   });
 });
 
+// A card's title over two rows, each with a rule above it, from `y` down.
+function queueRows(y: number): string {
+  return `<h3 data-box="100 20 20 ${y + 20}">Queue</h3>
+        <div style="border-top: 1px solid rgb(220, 223, 224)" data-box="1160 40 20 ${y + 60}"><p data-box="100 20 20 ${y + 70}">Oat milk</p></div>
+        <div style="border-top: 1px solid rgb(220, 223, 224)" data-box="1160 40 20 ${y + 100}"><p data-box="80 20 20 ${y + 110}">Tapioca</p></div>`;
+}
+
 describe("collectFacts' card space", () => {
   it("reads a card's chart from its own helpers, whatever globals of the same names the page sets", () => {
     layOut();
@@ -407,6 +414,17 @@ describe("collectFacts' card space", () => {
         innerWidth: 1200,
         emptiest: 750,
       },
+    ]);
+  });
+
+  it("reads a filled box as content across its width, and not a row's rule above it", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="1200 160 0 0">${queueRows(0)}</div>
+      <div data-slot="card" data-box="1200 200 0 176">${queueRows(176)}<div style="background-color: rgb(244, 244, 242)" data-box="1200 40 0 336"></div></div>
+    </div>`;
+    expect(runInPage({ view: "desktop" }).cardSpace.map(({ emptiest }) => emptiest)).toEqual([
+      1080, 0,
     ]);
   });
 
