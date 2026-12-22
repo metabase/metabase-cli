@@ -193,11 +193,10 @@ describe("chartSettings' look", () => {
 });
 
 describe("valueColors", () => {
-  it("hands out the colors in order, starting over past the last", () => {
+  it("hands out the colors in order, and none past the last", () => {
     expect(valueColors(["approved", "pending", "rejected"], ["#111111", "#222222"])).toEqual({
       approved: "#111111",
       pending: "#222222",
-      rejected: "#111111",
     });
   });
 

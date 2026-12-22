@@ -39,8 +39,10 @@ export function valueColors(
 ): Record<string, string> {
   // The values are the data's own, so one named `constructor` finds no color of Object's.
   const byValue: Record<string, string> = Object.create(null);
-  values.forEach((value, at) => {
-    byValue[value] = colors[at % colors.length];
+  // A value past the last color is left to Metabase, which colors it from its own palette: starting
+  // the list over would give it a listed value's color.
+  values.slice(0, colors.length).forEach((value, at) => {
+    byValue[value] = colors[at];
   });
   return byValue;
 }
