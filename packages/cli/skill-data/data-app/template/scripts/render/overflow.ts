@@ -5,6 +5,10 @@ import type { RenderRule } from "./rule";
 export function overflowFacts(page: PageHelpers) {
   // A phone zooms out to fit a page wider than its screen, so `innerWidth` grows with the page.
   const viewportWidth = document.documentElement.clientWidth;
+  const SLACK = 1;
+  const pastRight = (el: Element) => el.getBoundingClientRect().right > viewportWidth + SLACK;
+  // Nothing scrolls to what lies left of the page's start, so the page doesn't widen for it.
+  const pastLeft = (el: Element) => el.getBoundingClientRect().left < -SLACK;
   const past = [...document.body.querySelectorAll("*")].filter((el) => {
     if (
       page.inFrame(el) ||
@@ -12,7 +16,7 @@ export function overflowFacts(page: PageHelpers) {
     ) {
       return false;
     }
-    if (el.getBoundingClientRect().right <= viewportWidth + 1 || !page.isShown(el)) {
+    if ((!pastRight(el) && !pastLeft(el)) || !page.isShown(el)) {
       return false;
     }
     // An ancestor that clips or scrolls holds what runs past its own edge: a truncated label's
@@ -24,21 +28,33 @@ export function overflowFacts(page: PageHelpers) {
     }
     return true;
   });
-  const overflowing = past
-    .filter((el) => !past.some((other) => other !== el && el.contains(other)))
-    .map(page.textOf);
-  return { viewportWidth, pageWidth: document.documentElement.scrollWidth, overflowing };
+  const outermost = past.filter((el) => !past.some((other) => other !== el && el.contains(other)));
+  return {
+    viewportWidth,
+    pageWidth: document.documentElement.scrollWidth,
+    overflowing: outermost.filter(pastRight).map(page.textOf),
+    cutLeft: outermost.filter(pastLeft).map(page.textOf),
+  };
+}
+
+function listed(texts: string[]): string {
+  return texts.slice(0, 3).map(quoted).join(", ");
 }
 
 export const overflow: RenderRule<"overflow"> = {
   name: "overflow",
-  fix: "give the element's grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`",
-  check: ({ pageWidth, viewportWidth, overflowing }) => {
-    const at = overflowing.slice(0, 3).map(quoted).join(", ");
+  fix: "give the element's grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose and its rows wrap, or scroll a wide table inside its own region with `overflow-x: auto`",
+  check: ({ pageWidth, viewportWidth, overflowing, cutLeft }) => {
+    const left =
+      cutLeft.length > 0
+        ? [`Runs past the left edge, where no scroll reaches: ${listed(cutLeft)}.`]
+        : [];
     if (pageWidth > viewportWidth + 1) {
-      const what = overflowing.length > 0 ? `, at ${at}` : "";
-      return [`The page is ${pageWidth}px wide in a ${viewportWidth}px viewport${what}.`];
+      const what = overflowing.length > 0 ? `, at ${listed(overflowing)}` : "";
+      return [`The page is ${pageWidth}px wide in a ${viewportWidth}px viewport${what}.`, ...left];
     }
-    return overflowing.length > 0 ? [`Runs past the right edge: ${at}.`] : [];
+    const right =
+      overflowing.length > 0 ? [`Runs past the right edge: ${listed(overflowing)}.`] : [];
+    return [...right, ...left];
   },
 };

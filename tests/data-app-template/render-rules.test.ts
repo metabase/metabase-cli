@@ -23,6 +23,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     viewportWidth: 1440,
     pageWidth: 1440,
     overflowing: [],
+    cutLeft: [],
     errorText: "",
     loading: 0,
     windows: [],
@@ -41,7 +42,15 @@ describe("checkRender", () => {
   it("names what runs past a phone's edge, with its fix", () => {
     const phone = view({ ...PHONE, pageWidth: 452, overflowing: ["−5.6% vs previous month"] });
     expect(checkRender([phone], METABASE_BRAND).map(formatRenderFinding)).toEqual([
-      'FAIL overflow mobile The page is 452px wide in a 390px viewport, at "−5.6% vs previous month". Fix: give the element\'s grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`.',
+      'FAIL overflow mobile The page is 452px wide in a 390px viewport, at "−5.6% vs previous month". Fix: give the element\'s grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose and its rows wrap, or scroll a wide table inside its own region with `overflow-x: auto`.',
+    ]);
+  });
+
+  it("names what is cut off past a phone's left edge, beside what runs past its right", () => {
+    const phone = view({ ...PHONE, overflowing: ["Custom range"], cutLeft: ["30 days"] });
+    expect(messages(phone)).toEqual([
+      'Runs past the right edge: "Custom range".',
+      'Runs past the left edge, where no scroll reaches: "30 days".',
     ]);
   });
 
