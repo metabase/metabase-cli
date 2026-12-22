@@ -1,3 +1,4 @@
+import { errorsIn } from "./chart-error";
 import type { PageHelpers } from "./page";
 import type { RenderRule } from "./rule";
 
@@ -30,12 +31,14 @@ export function firstScreenFacts(page: PageHelpers) {
   return { firstScreen };
 }
 
-// On a phone a form may lead with its fields; a desktop's first screen has room for data too.
+// On a phone a form may lead with its fields; a desktop's first screen has room for data too. A page
+// whose queries failed shows no data whatever is picked, and chart-error names it.
 export const emptyStart: RenderRule<"empty-start"> = {
   name: "empty-start",
   fix: "open on what the task works from before any pick: the likeliest choice made, what needs attention across everything (the lowest, the oldest, the most at risk), the tool's own recent entries, or a preview of the result. Never rows or a chart the task doesn't use, such as the newest sign-ups or a count of every member by tier, put there to fill the screen",
-  check: ({ view, firstScreen: { controls, charts, rows, figures } }) =>
+  check: ({ view, errorText, firstScreen: { controls, charts, rows, figures } }) =>
     view === "desktop" &&
+    errorsIn(errorText).length === 0 &&
     controls > 0 &&
     charts === 0 &&
     rows < FIRST_SCREEN_ROWS_MIN &&
