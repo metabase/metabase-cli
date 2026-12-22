@@ -886,6 +886,72 @@ describe("serialization test command", () => {
     });
 
     it.each([
+      ["transform", TRANSFORM_FILE, "FROM raw.orders", "FROM raw.orders WHERE FALSE"],
+      ["fixture", FIXTURE_FILE, "raw orders", "raw orders, again"],
+      [
+        "transform, broken by a repeated key",
+        TRANSFORM_FILE,
+        "name: orders\n",
+        "name: a\nname: b\n",
+      ],
+      ["transform, its target misspelled", TRANSFORM_FILE, "target:", "taget:"],
+      ["transform, its model misspelled", TRANSFORM_FILE, "model: Transform", "model: Transfrom"],
+    ])(
+      "refuses an edited copy outside the files sent, naming it: %s",
+      async (_what, original, from, to) => {
+        const copy = `other/${original}`;
+        put(copy, readFileSync(join(repo, original), "utf8"));
+        await commitAll("a copy outside the files sent");
+        put(copy, readFileSync(join(repo, copy), "utf8").replace(from, to));
+        const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+        await run("--folder", "collections", "--folder", "data_test_fixtures", "--dirty", "--json");
+
+        expect(process.exitCode).toBe(2);
+        expect(errorMessageOf(stderr)).toBe(
+          `The tests that ${copy} picked would read the file sent with its entity id, not ${copy}: make the change in that file, or delete the copy`,
+        );
+        expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+      },
+    );
+
+    it("refuses an edited copy in a dot folder that Metabase's patterns make an entity file", async () => {
+      const copy = "collections/.old/orders.yaml";
+      put(copy, TRANSFORM_YAML);
+      await commitAll("a copy in a dot folder under collections");
+      put(copy, TRANSFORM_YAML.replace("FROM raw.orders", "FROM raw.orders WHERE FALSE"));
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run(
+        "--folder",
+        "collections/main",
+        "--folder",
+        "data_test_fixtures",
+        "--dirty",
+        "--json",
+      );
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        `The tests that ${copy} picked would read the file sent with its entity id, not ${copy}: make the change in that file, or delete the copy`,
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it("runs the tests of an edited transform beside an unedited backup in a dot folder", async () => {
+      put(".scratch/orders.yaml", TRANSFORM_YAML);
+      put(TRANSFORM_FILE, TRANSFORM_YAML.replace("FROM raw.orders", "FROM raw.orders WHERE FALSE"));
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.tests)).toEqual([
+        JSON.stringify([KEPT_ID, NO_NEGATIVES_ID]),
+      ]);
+    });
+
+    it.each([
       [
         "a transform moved to another file",
         () => moveUntracked(TRANSFORM_FILE, "collections/main/transforms/orders_clean.yaml"),

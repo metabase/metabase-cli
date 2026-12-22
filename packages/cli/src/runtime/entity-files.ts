@@ -198,7 +198,8 @@ function refuseOutsidePatterns(patterns: SerializationEntityFilePatterns): void 
   }
 }
 
-async function repositoryEntityFiles(
+/** Every entity file under `root` by Metabase's `patterns`, from `root`, but for dotfiles. */
+export async function repositoryEntityFiles(
   root: string,
   patterns: SerializationEntityFilePatterns,
 ): Promise<ReadonlySet<string>> {

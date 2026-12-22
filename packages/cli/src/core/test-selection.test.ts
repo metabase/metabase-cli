@@ -50,7 +50,7 @@ const NO_NEGATIVES = testOf(OTHER_TEST_PATH, test("testNoNegatives00001", [fixtu
 const TESTS = [KEPT, NO_NEGATIVES];
 
 function changed(path: string, base: unknown, head: unknown): ChangedFile {
-  return { path, base, head };
+  return { path, base, head, gone: head === null };
 }
 
 describe("serializedTest", () => {

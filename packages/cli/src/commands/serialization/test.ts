@@ -1,4 +1,5 @@
 import { DataTestAdhocRun } from "@metabase/client/domain/data-test";
+import type { SerializationEntityFilePatterns } from "@metabase/client/domain/serialization";
 
 import { affectedTests, pickedTests, type SerializedTest } from "../../core/test-selection";
 import { renderVerdict, type VerdictFailure } from "../../output/render";
@@ -36,6 +37,7 @@ async function testsToRun(
   since: ChangeScope | null,
   tests: readonly SerializedTest[],
   files: readonly EntityFile[],
+  patterns: SerializationEntityFilePatterns,
 ): Promise<string[] | null> {
   if (named.length > 0) {
     return pickedTests(testRefsFromRoot(named), tests);
@@ -45,10 +47,11 @@ async function testsToRun(
   }
   const changes = await changedFiles(since.ref, since.flag, interruptSignal);
   const affected = affectedTests(tests, changes);
-  refuseUnsentChanges(
+  await refuseUnsentChanges(
     tests.filter((test) => affected.includes(test.entityId)),
     changes,
     files,
+    patterns,
   );
   return affected;
 }
@@ -60,7 +63,7 @@ export default defineMetabaseCommand({
   },
   details: [
     `${ENTITY_FILE_SELECTION} Metabase runs each transform, card, segment and measure test in the files against its entity from the files, else against the instance's entity with the same entity id. It reads fixtures the same way. It saves nothing: no test, no entity and no run. An action test is \`refused\` (\`unsupported-test-type\`), so it fails the run, and so is a card, segment or measure test on a server that runs only transform tests from files. A test file in a \`--folder\` that isn't an entity file, such as one beside a data app's source or one whose name ends in \`.yml\`, is refused, since Metabase would skip it: write each test where an export writes it, in the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, in a file whose name ends in \`.yaml\`. A test in a dotfile, such as \`.kept.yaml\`, or, unless it's an entity file, in a folder whose name starts with a dot, such as \`.scratch\`, isn't refused but left out without a message, so it doesn't run.`,
-    "By default every test in the files runs. `--test` runs only the tests it names, by entity id or by file from the root of the repository. `--dirty` runs only the tests the uncommitted changes affect, and `--base <ref>` those the changes since that commit affect, uncommitted ones included. A change affects a test whose own file changed, a test whose entity under test changed, and a test that reads a fixture that changed. The same files are sent however many tests run, so each test reads its entities and fixtures from them. A test picked alone can end in `error` where the run of every test passes: Metabase builds the columns of a table that a transform in the files writes from the inputs of the tests picked, and an `sql` input declares none. They refuse a changed file that a picked test reads and the files sent don't hold, since the test would read the instance's version, and a changed file that held a test and holds none. `--dirty` and `--base` read git and need mb to run from the root of the repository.",
+    "By default every test in the files runs. `--test` runs only the tests it names, by entity id or by file from the root of the repository. `--dirty` runs only the tests the uncommitted changes affect, and `--base <ref>` those the changes since that commit affect, uncommitted ones included. A change affects a test whose own file changed, a test whose entity under test changed, and a test that reads a fixture that changed. The same files are sent however many tests run, so each test reads its entities and fixtures from them. A test picked alone can end in `error` where the run of every test passes: Metabase builds the columns of a table that a transform in the files writes from the inputs of the tests picked, and an `sql` input declares none. They refuse a changed file that a picked test reads and the files sent don't hold, since the test would read the instance's version, or the file sent with the same entity id, unless the changed file is gone, holds another entity id, or is in a folder whose name starts with a dot and isn't an entity file, and a changed file that held a test and holds none. `--dirty` and `--base` read git and need mb to run from the root of the repository.",
     "The report lists each test with its `file`, its `status` (`passed`, `failed`, `refused`, `error`, or `missing` when neither the files nor the instance hold its entity), `subject.from` (`archive`, `instance`, or null when the test never reached its entity), and its `result` or `error`. Exits 1 unless every test passed, and when the files hold no test. A passed run whose output is over `--max-bytes` exits 2 and prints no result: off a terminal, pass `--max-bytes 0`, as some 60 tests outgrow the default. When a change affects no test, no file is sent and the command exits 0 with an empty report, even on a server that can't run test files. It still reads the entity-file patterns first, so a server that doesn't report them is refused. A file that this command can't read as YAML, and two test files with one entity id, are refused before the upload, naming the files. This command reads YAML more strictly than Metabase: it refuses a file with a repeated key, or with the character U+0085, U+2028 or U+2029, and Metabase accepts some of those files. A test that runs, or a transform or fixture it reads, that doesn't match its model's schema fails the whole run, and a card, segment or measure that doesn't match ends its own tests in `error`. Other files aren't checked, so run `mb serialization lint` on the same files first. Requires an admin credential.",
     "`--health` also has Metabase plant one bug at a time in each tested transform's query, never saved, and run that transform's tests against each. The report's `health` lists each transform the tests ran against, and no card, segment or measure: `measured`, with its counts, its `catch_rate` and each mutant in `results` with its `id`, `operator`, `diff` and `verdict`: `killed` with the tests that caught it in `caught_by`, `survived`, or `invalid` with the run's `error`; or `not_measured`, with the `reason`, such as a test that didn't pass or a query that isn't native SQL. Text prints each survived mutant's diff. Health is a report and fails no test, but its output counts toward `--max-bytes`.",
   ].join("\n\n"),
@@ -110,9 +113,10 @@ export default defineMetabaseCommand({
     }
     const client = await getClient();
     const patterns = await client.serialization.entityFilePatterns({ signal: interruptSignal });
-    const { files, archive } = await archiveEntityFiles(selection, patterns);
+    const archived = await archiveEntityFiles(selection, patterns);
+    const { files, archive } = archived;
     await refuseSkippedTests(selection.folders, files);
-    const picked = await testsToRun(named, since, checkedTests(files), files);
+    const picked = await testsToRun(named, since, checkedTests(files), files, archived.patterns);
     // Only a change can affect no test; a request with no pick would run them all.
     if (since !== null && picked?.length === 0) {
       const none: DataTestAdhocRun = { status: "passed", results: [] };
