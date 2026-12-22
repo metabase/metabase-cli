@@ -636,6 +636,32 @@ describe("collectFacts' spread rows", () => {
     ]);
   });
 
+  it("passes two form fields side by side, each a label over its own control, and fails a name far from its button", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <section aria-label="Transfer" data-slot="card" data-box="1216 180 112 176">
+        <h2 data-box="80 22 132 196">Transfer</h2>
+        <div data-box="1176 62 132 238">
+          <div data-box="560 62 132 238"><label data-box="96 20 132 238">Sending store</label><input role="combobox" data-box="560 36 132 264"></div>
+          <div data-box="560 62 748 238"><label data-box="108 20 748 238">Receiving store</label><input role="combobox" data-box="560 36 748 264"></div>
+        </div>
+      </section>
+    </div>`;
+    const fields = messagesOf("spread-row");
+    document.body.innerHTML = `<div id="root">
+      <section aria-label="Running short" data-slot="card" data-box="1216 120 112 176">
+        <h2 data-box="120 22 132 196">Running short</h2>
+        <div data-box="1176 36 132 238"><span data-box="180 20 132 246">Bangkok Garden Boba · milk</span><button data-box="130 36 1178 238">Send stock here</button></div>
+      </section>
+    </div>`;
+    expect([fields, messagesOf("spread-row")]).toEqual([
+      [],
+      [
+        'In "Running short", "Bangkok Garden Boba · milk" and "Send stock here" sit 866px apart in one row with nothing between, over 320px.',
+      ],
+    ]);
+  });
+
   it("passes a full-width chart's Split aside of a Legend and a FigureList, and fails figures held at the ends of the card", () => {
     layOut();
     document.body.innerHTML = `<div id="root">
