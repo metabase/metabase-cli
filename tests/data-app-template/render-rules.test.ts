@@ -205,6 +205,16 @@ describe("checkRender", () => {
     ]);
   });
 
+  it("passes a first screen with no data when the page shows a load error, which chart-error names", () => {
+    const picker = { controls: 1, charts: 0, rows: 0, figures: 0 };
+    expect(
+      messages({
+        firstScreen: picker,
+        errorText: "This chart didn’t load. Reload the page to try again.",
+      }),
+    ).toEqual(['The page shows "didn\'t load".']);
+  });
+
   it("flags a first screen with one row and two figures, and passes one with two rows, three figures or a chart", () => {
     const picker = { controls: 1, charts: 0, rows: 1, figures: 2 };
     expect([
