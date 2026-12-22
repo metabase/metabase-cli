@@ -100,6 +100,25 @@ export function reportError(error: unknown, format?: Format): void {
   process.exitCode = exitCode;
 }
 
+// A license without health's token, or a server too old to report it, still runs the tests: only a
+// server too old for health refuses the run without it too. A server that can't run the tests is
+// refused for the run's own feature before health's, so this refusal says the run is there.
+function healthRemedy(handled: MetabaseError): string[] {
+  if (
+    !(handled instanceof CapabilityError) ||
+    handled.developerDetail.feature !== "dataTestHealth"
+  ) {
+    return [];
+  }
+  const { reason, tokenFeature } = handled.developerDetail;
+  if (reason !== "missing-token-feature" || tokenFeature === null) {
+    return [];
+  }
+  return [
+    `This Metabase's license doesn't include \`${tokenFeature}\`, or the server is too old to report it: \`mb serialization test\` runs without --health.`,
+  ];
+}
+
 // A license without data testing runs no test either, so only a build without the history's route,
 // or a server too old for the history but not for test runs, is pointed at a run. A refusal for the
 // history's version carries no license, so the remedy names the license a run needs.
@@ -151,7 +170,7 @@ function remediesFor(handled: MetabaseError, code: ErrorCode): readonly string[]
   const downgrade = code === "server.version-too-old" ? [DOWNGRADE_REMEDY] : [];
   const runHistory = lacksRunHistory(handled) ? [RUN_HISTORY_REMEDY] : [];
   const skip = isRefusedBeforeSending(handled) ? [PREFLIGHT_SKIP_REMEDY] : [];
-  return [...downgrade, ...runHistory, ...skip];
+  return [...downgrade, ...runHistory, ...healthRemedy(handled), ...skip];
 }
 
 function writeTextError(

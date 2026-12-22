@@ -88,6 +88,12 @@ After `mb git-sync import`, run `mb lint`.
 
 ## test
 
-`mb serialization test` sends the same files as lint and runs the tests among them against the entities the files hold, saving nothing; an action test runs only once saved. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. `--health` also plants bugs in each tested transform's query, one at a time, and reports which the tests catch; cards, segments and measures get no health entry. Write each test in a `.yaml` file where an export writes it, in the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`. The command refuses a folder that holds a test outside the paths Metabase reads, such as beside a data app's source or in a `.yml` file. It doesn't look at a dotfile such as `.kept.yaml`, or a dot folder such as `.scratch` outside those paths, so a test there doesn't run, and nothing says so. The file's keys, with an example per type and a shared fixture, are in `data-test`'s `references/test-files.md` (`mb skills get data-test --full`).
+`mb serialization test` sends the same files as lint and runs the tests among them against the entities the files hold, saving nothing; an action test runs only once saved. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. Write each test in a `.yaml` file where an export writes it, in the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`. The command refuses a folder that holds a test outside the paths Metabase reads, such as beside a data app's source or in a `.yml` file. It doesn't look at a dotfile such as `.kept.yaml`, or a dot folder such as `.scratch` outside those paths, so a test there doesn't run, and nothing says so. The file's keys, with an example per type and a shared fixture, are in `data-test`'s `references/test-files.md` (`mb skills get data-test --full`).
+
+<!-- /requires -->
+
+<!-- requires: dataTestAdhoc, dataTestHealth -->
+
+`--health` also plants bugs in each tested transform's query, one at a time, and reports which the tests catch; cards, segments and measures get no health entry.
 
 <!-- /requires -->

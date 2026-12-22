@@ -47,6 +47,7 @@ import serializationTestCommand from "./test";
 
 const TARGET = { url: "https://mb.example.com", apiKey: "secret-key" };
 const TOKEN = { "transforms-testing": true, serialization: true };
+const HEALTH_TOKEN = { ...TOKEN, "data-test-quality": true };
 const ENTITY_FILE_PATTERNS = [
   "collections/**/*.yaml",
   "data_apps/**/data_app.yaml",
@@ -651,6 +652,10 @@ describe("serialization test command", () => {
   });
 
   describe("--health", () => {
+    // Health is refused before the upload unless a probe the client makes says the token holds.
+    const healthProbe = () =>
+      jsonResponse({ version: { tag: "v1.67.0" }, "token-features": HEALTH_TOKEN });
+
     const HEALTHY_RUN = {
       ...PASSED_RUN,
       health: [
@@ -701,8 +706,52 @@ describe("serialization test command", () => {
       ],
     };
 
+    it("refuses --health on a server with neither token for the run, without saying it runs without", async () => {
+      const { uploads } = serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ version: { tag: "v1.67.0" }, "token-features": { serialization: true } }),
+      ]);
+
+      await run("--folder", "collections", "--health", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        [
+          "This operation requires the 'transforms-testing' premium feature (not enabled on this server).",
+          "If this server does support it, rerun with --skip-preflight; a server without it may ignore or rewrite what it does not support and answer without saying so.",
+        ].join("\n"),
+      );
+      expect(uploads).toEqual([]);
+    });
+
+    it.each([
+      ["whose license lacks the data-test-quality token", { ...TOKEN, "data-test-quality": false }],
+      ["too old to report the data-test-quality token", TOKEN],
+    ])("refuses --health before the upload on a server %s", async (_what, tokens) => {
+      const { uploads } = serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ version: { tag: "v1.67.0" }, "token-features": tokens }),
+      ]);
+
+      await run("--folder", "collections", "--health", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        [
+          "This operation requires the 'data-test-quality' premium feature (not enabled on this server).",
+          "This Metabase's license doesn't include `data-test-quality`, or the server is too old to report it: `mb serialization test` runs without --health.",
+          "If this server does support it, rerun with --skip-preflight; a server without it may ignore or rewrite what it does not support and answer without saying so.",
+        ].join("\n"),
+      );
+      expect(uploads).toEqual([]);
+    });
+
     it("asks for health and prints each entity's catch rate and missed mutants, exiting by the tests alone", async () => {
-      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(HEALTHY_RUN)]);
+      const { uploads } = serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        healthProbe(),
+        jsonResponse(HEALTHY_RUN),
+      ]);
 
       await run("--folder", "collections", "--health", "--format", "text");
 
@@ -727,7 +776,11 @@ describe("serialization test command", () => {
     });
 
     it("says no transform was measured when health lists none, as for a run of card tests alone", async () => {
-      serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse({ ...PASSED_RUN, health: [] })]);
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        healthProbe(),
+        jsonResponse({ ...PASSED_RUN, health: [] }),
+      ]);
 
       await run("--folder", "collections", "--health", "--format", "text");
 
@@ -743,7 +796,7 @@ describe("serialization test command", () => {
     });
 
     it("prints the health report as Metabase answers it with --json", async () => {
-      serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(HEALTHY_RUN)]);
+      serve([jsonResponse(ENTITY_FILE_PATTERNS), healthProbe(), jsonResponse(HEALTHY_RUN)]);
 
       await run("--folder", "collections", "--health", "--json");
 
@@ -794,6 +847,7 @@ describe("serialization test command", () => {
     it("masks a password in a JDBC URL that a planted bug's error or a transform's reason quotes, with --json", async () => {
       serve([
         jsonResponse(ENTITY_FILE_PATTERNS),
+        healthProbe(),
         jsonResponse({ ...PASSED_RUN, health: healthQuoting(QUOTED) }),
       ]);
 
@@ -805,6 +859,7 @@ describe("serialization test command", () => {
     it("masks a password in a JDBC URL that a transform's reason quotes, in text", async () => {
       serve([
         jsonResponse(ENTITY_FILE_PATTERNS),
+        healthProbe(),
         jsonResponse({ ...PASSED_RUN, health: healthQuoting(QUOTED) }),
       ]);
 
