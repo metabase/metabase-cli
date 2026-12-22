@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { displayUrl, normalizeUrl, requestBase } from "@metabase/client/url";
+import { displayUrl } from "@metabase/client/url";
 
 import { readProfileRecord } from "../../core/auth/storage";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
-import { readEnvCredentials, resolveProfileName } from "../../core/config";
+import { readEnvCredentials, resolveProfileName, resolveServerUrl } from "../../core/config";
 import { ENV_API_KEY, ENV_URL } from "../../core/env";
 import {
   ProbedUser,
@@ -78,7 +78,7 @@ export default defineMetabaseCommand({
           profile: profileName,
           source: "env",
           present: true,
-          url: displayUrl(requestBase(normalizeUrl(env.url))),
+          url: displayUrl(await resolveServerUrl({ profile: args.profile, url: undefined })),
           method: "apiKey",
           user: null,
           ...summarizeServer(null),

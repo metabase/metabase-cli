@@ -29,7 +29,10 @@ mb serialization normalize --file collections/sales/big_orders.yaml --file colle
 Start from a file of the same model that an export wrote, when the repository holds one, or else from `mb <noun> get <id> --full --json` of a like entity, then:
 
 - Give it a new `entity_id` from `mb nano-id`, and the `creator_id` of another file in the repository, an email the instance knows.
-- Name a database by its name, and a table or field by its path, never by id: `mb serialization external-query` turns a query with the instance's ids into that form.
+- Name a database by its name, and a table or field by its path, never by id.
+<!-- requires: queryFormConversion -->
+- `mb serialization external-query` turns a query with the instance's ids into that form.
+<!-- /requires -->
 - End it with `serdes/meta`, one item naming its model, and put it where the repository's other files of that model are.
 
 Then run `mb serialization normalize --file <file>`, which fills in what an export writes, and `mb serialization lint --folder .`. A native SQL transform:

@@ -2,7 +2,7 @@ import { DataTestAdhocRun } from "@metabase/client/domain/data-test";
 
 import { affectedTests, pickedTests, type SerializedTest } from "../../core/test-selection";
 import { renderVerdict, type VerdictFailure } from "../../output/render";
-import { adhocRunHeadline, adhocRunSummary } from "../../output/test-run";
+import { adhocRunHeadline, adhocRunSummary, maskedAdhocRun } from "../../output/test-run";
 import { adhocRunView } from "../../output/views/data-test";
 import { CodedConfigError } from "../../runtime/coded-config-error";
 import type { EntityFile } from "../../runtime/entity-files";
@@ -122,7 +122,9 @@ export default defineMetabaseCommand({
     }
     const health = args.health === true;
     const params = picked === null ? { health } : { tests: picked, health };
-    const run = await client.dataTest.runAdhoc(archive, params, { signal: interruptSignal });
+    const run = maskedAdhocRun(
+      await client.dataTest.runAdhoc(archive, params, { signal: interruptSignal }),
+    );
     const summary = adhocRunSummary(run);
     // The server passes an archive that holds no test, but nothing was checked.
     const passed = run.status === "passed" && run.results.length > 0;

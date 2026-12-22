@@ -1,6 +1,12 @@
 # A data test as a file
 
-A repository of serialized content holds each data test as a YAML file beside its entity's file. Write a test there by hand, and check it with `mb serialization normalize`.
+A repository of serialized content holds each data test as a YAML file beside its entity's file. Write a test there by hand.
+
+<!-- requires: serializationLint -->
+
+Check it with `mb serialization normalize`.
+
+<!-- /requires -->
 
 <!-- requires: dataTestAdhoc -->
 
@@ -11,7 +17,9 @@ Run it from the file with `mb serialization test`, which saves nothing on the in
 ## Where it goes
 
 - A test: in the folder of its entity's file, named for the test. A test of `collections/transforms/orders.yaml` goes in `collections/transforms/orders/`, such as `collections/transforms/orders/one_row_per_order.yaml`. A segment's or measure's file is under its table, such as `databases/<db>/schemas/<schema>/tables/<table>/segments/<segment>.yaml`, and its tests go in `segments/<segment>/` beside it.
+<!-- requires: dataTestFixtures -->
 - A test fixture: `data_test_fixtures/<fixture>.yaml`.
+<!-- /requires -->
 - Never in a data app's source folder: Metabase reads no test there.
 
 ## The keys
@@ -111,7 +119,11 @@ serdes/meta:
 
 ## Check and run it
 
+<!-- requires: serializationLint -->
+
 From the root of the repository, `mb serialization normalize --file <test-file> --json` rewrites the file as an export would, or names the key it lacks.
+
+<!-- /requires -->
 
 <!-- requires: dataTestAdhoc -->
 
