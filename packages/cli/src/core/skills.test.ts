@@ -677,6 +677,23 @@ describe("readSkillContent against a profile", () => {
 // The shipped skills are read here in full so a typo in a `requires` list or an unbalanced marker
 // fails the gate instead of hiding a skill or a section from every user.
 describe("the shipped skills", () => {
+  it("show the serialization skill's --health text only on a server with the data-test-quality token", () => {
+    const serialization = findSkillByName(loadAllSkills(), "serialization");
+    const tokens = { serialization: true, "transforms-testing": true };
+    const bodyOn = (tokenFeatures: Record<string, boolean>) =>
+      readSkillContent(serialization, {
+        includeExtras: false,
+        profile: profileAt(67, tokenFeatures),
+      }).body;
+
+    const withHealth = bodyOn({ ...tokens, "data-test-quality": true });
+    const without = bodyOn(tokens);
+
+    expect(withHealth).toContain("`--health` also plants bugs");
+    expect(without).toContain("`mb serialization test` sends the same files as lint");
+    expect(without).not.toContain("--health");
+  });
+
   it("declare exactly these skill-level requirements and carry only well-formed section markers", () => {
     const all = loadAllSkills();
     const bound = Object.fromEntries(

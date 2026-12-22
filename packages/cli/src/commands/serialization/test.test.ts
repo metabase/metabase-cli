@@ -47,6 +47,7 @@ import serializationTestCommand from "./test";
 
 const TARGET = { url: "https://mb.example.com", apiKey: "secret-key" };
 const TOKEN = { "transforms-testing": true, serialization: true };
+const HEALTH_TOKEN = { ...TOKEN, "data-test-quality": true };
 const ENTITY_FILE_PATTERNS = [
   "collections/**/*.yaml",
   "data_apps/**/data_app.yaml",
@@ -651,11 +652,20 @@ describe("serialization test command", () => {
   });
 
   describe("--health", () => {
+    // Health is refused before the upload unless a probe the client makes says the token holds.
+    const healthProbe = () =>
+      jsonResponse({ version: { tag: "v1.67.0" }, "token-features": HEALTH_TOKEN });
+
     const HEALTHY_RUN = {
       ...PASSED_RUN,
       health: [
         {
-          subject: { entity_id: "transformOrders000001", from: "archive" },
+          subject: {
+            entity_id: "transformOrders000001",
+            name: "orders",
+            from: "archive",
+            file: TRANSFORM_FILE,
+          },
           tests: [KEPT_ID],
           status: "measured",
           enumerated: 41,
@@ -688,7 +698,7 @@ describe("serialization test command", () => {
           ],
         },
         {
-          subject: { entity_id: "transformOther0000001", from: "archive" },
+          subject: { entity_id: "transformOther0000001", name: "other", from: "instance" },
           tests: [NO_NEGATIVES_ID],
           status: "not_measured",
           reason: { code: "not-native-sql", message: "The transform's query is MBQL." },
@@ -696,8 +706,52 @@ describe("serialization test command", () => {
       ],
     };
 
+    it("refuses --health on a server with neither token for transforms-testing alone", async () => {
+      const { uploads } = serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ version: { tag: "v1.67.0" }, "token-features": { serialization: true } }),
+      ]);
+
+      await run("--folder", "collections", "--health", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        [
+          "This operation requires the 'transforms-testing' premium feature (not enabled on this server).",
+          "If this server does support it, rerun with --skip-preflight; a server without it may ignore or rewrite what it does not support and answer without saying so.",
+        ].join("\n"),
+      );
+      expect(uploads).toEqual([]);
+    });
+
+    it.each([
+      ["whose license lacks the data-test-quality token", { ...TOKEN, "data-test-quality": false }],
+      ["too old to report the data-test-quality token", TOKEN],
+    ])("refuses --health before the upload on a server %s", async (_what, tokens) => {
+      const { uploads } = serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ version: { tag: "v1.67.0" }, "token-features": tokens }),
+      ]);
+
+      await run("--folder", "collections", "--health", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        [
+          "This operation requires the 'data-test-quality' premium feature (not enabled on this server).",
+          "This Metabase's license doesn't include `data-test-quality`, or the server is too old to report it: `mb serialization test` without --health doesn't need it.",
+          "If this server does support it, rerun with --skip-preflight; a server without it may ignore or rewrite what it does not support and answer without saying so.",
+        ].join("\n"),
+      );
+      expect(uploads).toEqual([]);
+    });
+
     it("asks for health and prints each entity's catch rate and missed mutants, exiting by the tests alone", async () => {
-      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(HEALTHY_RUN)]);
+      const { uploads } = serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        healthProbe(),
+        jsonResponse(HEALTHY_RUN),
+      ]);
 
       await run("--folder", "collections", "--health", "--format", "text");
 
@@ -708,21 +762,25 @@ describe("serialization test command", () => {
           "1 test in the entity files sent passed.",
           `  transform test "${KEPT_ID}" (${KEPT_FILE}) passed 1 expectation.`,
           "Health, planted bugs the tests catch (report only):",
-          "  transformOrders000001: caught 21 of 27 mutants (78%), 3 invalid, 30 of 41 planted",
+          `  transform "orders" (${TRANSFORM_FILE}): caught 21 of 27 mutants (78%), 3 invalid, 30 of 41 planted`,
           "    missed drop-conjunct@12:",
           "      --- original",
           "      +++ mutant",
           "      @@ -3 +3 @@",
           "      -WHERE total > 0",
           "      +WHERE TRUE",
-          "  transformOther0000001: not measured: The transform's query is MBQL. (not-native-sql)",
+          "  transform \"other\" (the instance's): not measured: The transform's query is MBQL. (not-native-sql)",
           "",
         ].join("\n"),
       );
     });
 
     it("says no transform was measured when health lists none, as for a run of card tests alone", async () => {
-      serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse({ ...PASSED_RUN, health: [] })]);
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        healthProbe(),
+        jsonResponse({ ...PASSED_RUN, health: [] }),
+      ]);
 
       await run("--folder", "collections", "--health", "--format", "text");
 
@@ -738,7 +796,7 @@ describe("serialization test command", () => {
     });
 
     it("prints the health report as Metabase answers it with --json", async () => {
-      serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(HEALTHY_RUN)]);
+      serve([jsonResponse(ENTITY_FILE_PATTERNS), healthProbe(), jsonResponse(HEALTHY_RUN)]);
 
       await run("--folder", "collections", "--health", "--json");
 
@@ -753,7 +811,12 @@ describe("serialization test command", () => {
     function healthQuoting(message: string) {
       return [
         {
-          subject: { entity_id: "transformOrders000001", from: "archive" },
+          subject: {
+            entity_id: "transformOrders000001",
+            name: "orders",
+            from: "archive",
+            file: TRANSFORM_FILE,
+          },
           tests: [KEPT_ID],
           status: "measured",
           enumerated: 1,
@@ -773,7 +836,7 @@ describe("serialization test command", () => {
           ],
         },
         {
-          subject: { entity_id: "transformOther0000001", from: "archive" },
+          subject: { entity_id: "transformOther0000001", name: "other", from: "instance" },
           tests: [NO_NEGATIVES_ID],
           status: "not_measured",
           reason: { code: "control-not-green", message },
@@ -784,6 +847,7 @@ describe("serialization test command", () => {
     it("masks a password in a JDBC URL that a planted bug's error or a transform's reason quotes, with --json", async () => {
       serve([
         jsonResponse(ENTITY_FILE_PATTERNS),
+        healthProbe(),
         jsonResponse({ ...PASSED_RUN, health: healthQuoting(QUOTED) }),
       ]);
 
@@ -795,13 +859,17 @@ describe("serialization test command", () => {
     it("masks a password in a JDBC URL that a transform's reason quotes, in text", async () => {
       serve([
         jsonResponse(ENTITY_FILE_PATTERNS),
+        healthProbe(),
         jsonResponse({ ...PASSED_RUN, health: healthQuoting(QUOTED) }),
       ]);
 
       await run("--folder", "collections", "--health", "--format", "text");
 
       expect(stdout).toContain(
-        `  transformOther0000001: not measured: ${MASKED} (control-not-green)\n`,
+        `  transform "other" (the instance's): not measured: ${MASKED} (control-not-green)\n`,
+      );
+      expect(stdout).toContain(
+        `  transform "orders" (${TRANSFORM_FILE}): caught 0 of 0 mutants (no rate), 1 invalid\n`,
       );
       expect(stdout).not.toContain(HEALTH_SECRET);
     });
@@ -883,6 +951,72 @@ describe("serialization test command", () => {
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe(unsentRefusal(path));
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it.each([
+      ["transform", TRANSFORM_FILE, "FROM raw.orders", "FROM raw.orders WHERE FALSE"],
+      ["fixture", FIXTURE_FILE, "raw orders", "raw orders, again"],
+      [
+        "transform, broken by a repeated key",
+        TRANSFORM_FILE,
+        "name: orders\n",
+        "name: a\nname: b\n",
+      ],
+      ["transform, its target misspelled", TRANSFORM_FILE, "target:", "taget:"],
+      ["transform, its model misspelled", TRANSFORM_FILE, "model: Transform", "model: Transfrom"],
+    ])(
+      "refuses an edited copy outside the files sent, naming it: %s",
+      async (_what, original, from, to) => {
+        const copy = `other/${original}`;
+        put(copy, readFileSync(join(repo, original), "utf8"));
+        await commitAll("a copy outside the files sent");
+        put(copy, readFileSync(join(repo, copy), "utf8").replace(from, to));
+        const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+        await run("--folder", "collections", "--folder", "data_test_fixtures", "--dirty", "--json");
+
+        expect(process.exitCode).toBe(2);
+        expect(errorMessageOf(stderr)).toBe(
+          `The tests that ${copy} picked would read the file sent with its entity id, not ${copy}: make the change in that file, or delete the copy`,
+        );
+        expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+      },
+    );
+
+    it("refuses an edited copy in a dot folder that Metabase's patterns make an entity file", async () => {
+      const copy = "collections/.old/orders.yaml";
+      put(copy, TRANSFORM_YAML);
+      await commitAll("a copy in a dot folder under collections");
+      put(copy, TRANSFORM_YAML.replace("FROM raw.orders", "FROM raw.orders WHERE FALSE"));
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run(
+        "--folder",
+        "collections/main",
+        "--folder",
+        "data_test_fixtures",
+        "--dirty",
+        "--json",
+      );
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        `The tests that ${copy} picked would read the file sent with its entity id, not ${copy}: make the change in that file, or delete the copy`,
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it("runs the tests of an edited transform beside an unedited backup in a dot folder", async () => {
+      put(".scratch/orders.yaml", TRANSFORM_YAML);
+      put(TRANSFORM_FILE, TRANSFORM_YAML.replace("FROM raw.orders", "FROM raw.orders WHERE FALSE"));
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.tests)).toEqual([
+        JSON.stringify([KEPT_ID, NO_NEGATIVES_ID]),
+      ]);
     });
 
     it.each([
@@ -995,6 +1129,16 @@ describe("serialization test command", () => {
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
 
+    it("says no health was measured when a change affects no test", async () => {
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--dirty", "--health", "--format", "text");
+
+      expect(process.exitCode).toBe(0);
+      expect(stdout).toBe(`${NO_PICK_SUMMARY}No test ran, so no health was measured.\n`);
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
     it("doesn't say that no test reads a changed model when a transform's query is built on it", async () => {
       put(MODEL_FILE, MODEL_YAML);
       put(
@@ -1052,6 +1196,23 @@ describe("serialization test command", () => {
           relink("notes/shared.yaml", "../collections");
         },
         () => relink("notes/shared.yaml", "../data_apps"),
+      ],
+      [
+        "a folder replaced by a file of the same name",
+        () => put("notes/plain.yaml", "a: 1\n"),
+        () => {
+          rmSync(join(repo, "notes"), { recursive: true });
+          put("notes", "now a file\n");
+        },
+      ],
+      [
+        "a folder replaced by a link to a file",
+        () => put("notes/plain.yaml", "a: 1\n"),
+        () => {
+          rmSync(join(repo, "notes"), { recursive: true });
+          put("notes.txt", "a file\n");
+          relink("notes", "notes.txt");
+        },
       ],
     ])(
       "picks a changed test beside a changed YAML path outside the files sent: %s",

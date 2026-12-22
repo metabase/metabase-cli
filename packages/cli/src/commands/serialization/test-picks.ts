@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { SerializationEntityFilePatterns } from "@metabase/client/domain/serialization";
 import { ConfigError, hasErrorCode, ValidationError } from "@metabase/client/errors";
 
 import {
@@ -11,8 +12,10 @@ import {
 } from "../../core/ci-affected";
 import {
   type ChangedFile,
+  type EntityKeys,
   isTestFileRef,
   heldKeys,
+  type ReadChange,
   readChanges,
   type SerializedTest,
   serializedTest,
@@ -22,6 +25,7 @@ import {
   type EntityFile,
   listYamlLikeFiles,
   pathFromRoot,
+  repositoryEntityFiles,
 } from "../../runtime/entity-files";
 import {
   diffNameStatusToWorkTree,
@@ -62,9 +66,10 @@ export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
 }
 
 // A path that isn't a readable regular file, such as a folder named like a YAML file, a named pipe, a
-// dangling link or a loop of links, holds nothing Metabase reads. Each file sent was read before
-// this, so a failed read there stops the run.
-const UNREADABLE_CODES = ["ENOENT", "EACCES", "ELOOP"];
+// dangling link, a loop of links, or a path under a folder that a file or a link to one replaced,
+// holds nothing Metabase reads. Each file sent was read before this, so a failed read there stops
+// the run.
+const UNREADABLE_CODES = ["ENOENT", "ENOTDIR", "EACCES", "ELOOP"];
 
 async function readableFile(path: string): Promise<string | null> {
   try {
@@ -130,16 +135,53 @@ export async function refuseSkippedTests(
   }
 }
 
+function holdsAll(keys: EntityKeys, { subjects, fixtures }: ReadChange): boolean {
+  return (
+    subjects.every((key) => keys.subjects.has(key)) && fixtures.every((id) => keys.fixtures.has(id))
+  );
+}
+
+function holdsAny(keys: EntityKeys, { subjects, fixtures }: ReadChange): boolean {
+  return (
+    subjects.some((key) => keys.subjects.has(key)) || fixtures.some((id) => keys.fixtures.has(id))
+  );
+}
+
+// Whether a changed file outside the files sent still stands for what a picked test reads: it is
+// there, and doesn't read as an entity or fixture with another entity id. One that is there but
+// doesn't parse or classify, such as one whose edit broke it, still does.
+function isUnsentCopy(change: ReadChange, file: ChangedFile): boolean {
+  if (file.gone) {
+    return false;
+  }
+  const keys = heldKeys([{ path: change.path, document: file.head }]);
+  const readsAsAnother = keys.subjects.size + keys.fixtures.size > 0 && !holdsAny(keys, change);
+  return !readsAsAnother;
+}
+
+// The copies but those in a dot folder that aren't entity files by Metabase's `patterns`: such a
+// file is a working copy's own, a backup, as a test there is.
+async function notBackups(
+  copies: readonly ReadChange[],
+  patterns: SerializationEntityFilePatterns,
+): Promise<ReadChange[]> {
+  const entityFiles = await repositoryEntityFiles(CURRENT_DIR, patterns);
+  return copies.filter((change) => !inDotFolder(change.path) || entityFiles.has(change.path));
+}
+
 /**
  * Refuses a change that `picked`, the tests a change picked, read from a file the files sent don't
- * hold, when no file sent holds the entity or fixture under its entity id either: Metabase would run
- * the test against the instance's version, not the change.
+ * hold: Metabase would run the test against the instance's version, or, when a file sent holds the
+ * entity or fixture under its entity id, against that file. A changed file is excused when a file
+ * sent holds what it held and the file is gone, as after a move, reads as an entity or fixture with
+ * another entity id, or is in a dot folder and isn't an entity file by Metabase's `patterns`.
  */
-export function refuseUnsentChanges(
+export async function refuseUnsentChanges(
   picked: readonly SerializedTest[],
   changes: readonly ChangedFile[],
   files: readonly EntityFile[],
-): void {
+  patterns: SerializationEntityFilePatterns,
+): Promise<void> {
   const sent = new Set(files.map((file) => file.path));
   const outside = readChanges(picked, changes).filter((change) => !sent.has(change.path));
   if (outside.length === 0) {
@@ -149,15 +191,25 @@ export function refuseUnsentChanges(
   const held = heldKeys(
     files.map(({ path, content }) => ({ path, document: parseMetabaseYaml(content, path) })),
   );
-  const unsent = outside.filter(
-    ({ subjects, fixtures }) =>
-      subjects.some((key) => !held.subjects.has(key)) ||
-      fixtures.some((id) => !held.fixtures.has(id)),
-  );
+  const unsent = outside.filter((change) => !holdsAll(held, change));
   if (unsent.length > 0) {
     const paths = unsent.map((change) => change.path).join(", ");
     throw new ConfigError(
       `The tests that ${paths} picked would read the instance's version of it, as no file sent holds its entity id: send it with --folder or --file, or, for a file deleted or renamed away from .yaml, change the tests that read it`,
+    );
+  }
+  const byPath = new Map(changes.map((file) => [file.path, file]));
+  const candidates = outside.filter((change) => {
+    const file = byPath.get(change.path);
+    return file !== undefined && isUnsentCopy(change, file);
+  });
+  const copies = candidates.some((change) => inDotFolder(change.path))
+    ? await notBackups(candidates, patterns)
+    : candidates;
+  if (copies.length > 0) {
+    const paths = copies.map((change) => change.path).join(", ");
+    throw new ConfigError(
+      `The tests that ${paths} picked would read the file sent with its entity id, not ${paths}: make the change in that file, or delete the copy`,
     );
   }
 }
@@ -239,6 +291,7 @@ export async function changedFiles(
       path,
       base: base === null ? null : parsedOrNull(baseTexts.get(base), `${commit}:${base}`),
       head: parsedOrNull(headText, path),
+      gone: headText === null,
     });
   }
   return changed;

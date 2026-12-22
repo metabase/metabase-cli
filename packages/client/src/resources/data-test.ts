@@ -69,6 +69,11 @@ function testsPath(type: DataTestType): string {
   return `/api/ee/${DataTestType.parse(type)}-test`;
 }
 
+// A run that asks for health needs the token for it, beside the run's own.
+function adhocRequirements(params: DataTestAdhocParams = {}): readonly ParameterRequirement[] {
+  return params.health === true ? [{ feature: "dataTestHealth", fields: ["health"] }] : [];
+}
+
 export interface DataTestAdhocParams {
   // The entity ids of the archive's tests to run; every test in the archive runs without it.
   tests?: readonly string[];
@@ -222,17 +227,20 @@ export function dataTestResource(transport: Transport) {
   }
 
   /**
-   * Run the transform tests in a `.tgz` archive of serialized content, the archive
-   * `serialization.lint` takes, in one synchronous request, and save nothing: no test, no transform
-   * and no run. A test of another type in the archive is `refused`. `tests` picks the tests to run by
-   * entity id; without it every test in the archive runs. Each test runs against its transform from
-   * the archive, else the instance's with the same entity id, and reads fixtures the same way. With
-   * `health`, the server also plants one bug at a time in each tested transform's query, runs that
-   * transform's tests against it, and reports in `health` which bugs they catch, with no entry for a
-   * card, segment or measure; a server that doesn't answers without `health`, which fails to parse.
-   * A file that Metabase's YAML reader can't read fails the whole request, and so does a transform
-   * test that runs, or a transform or fixture it reads, that does not match its model's schema.
-   * Other files are not checked, so lint the archive first. Superusers only.
+   * Run the tests in a `.tgz` archive of serialized content, the archive `serialization.lint`
+   * takes, in one synchronous request, and save nothing: no test, no entity and no run. The server
+   * runs transform, card, segment and measure tests, or only transform tests where it can't run the
+   * others from an archive; a test it can't run, such as an action test, is `refused`. `tests`
+   * picks the tests to run by entity id; without it every test in the archive runs. Each test runs
+   * against its entity from the archive, else the instance's with the same entity id, and reads
+   * fixtures the same way. With `health`, the server also plants one bug at a time in each tested
+   * transform's query, runs that transform's tests against it, and reports in `health` which bugs
+   * they catch, with no entry for a card, segment or measure; a server that doesn't answers without
+   * `health`, which fails to parse. A file that Metabase's YAML reader can't read fails the whole
+   * request, and so does a test that runs, or a transform or fixture it reads, that does not match
+   * its model's schema; a card, segment or measure that does not match ends its own tests in
+   * `error`, and a test of another entity that uses it does not pass either. Other files are not
+   * checked, so lint the archive first. Superusers only.
    */
   async function runAdhoc(
     archive: Uint8Array,
@@ -242,6 +250,13 @@ export function dataTestResource(transport: Transport) {
     // A request without `tests` runs every test, so an empty pick is refused rather than sent.
     if (params.tests?.length === 0) {
       throw new ConfigError("tests names no test to run");
+    }
+    // A server whose license lacks health answers `health` with a 402 once the archive is up; one
+    // that predates the token plants the bugs for any license. Both are refused before the upload.
+    // The run's own feature is judged first, so a server that can't run the tests is refused for
+    // that.
+    if (params.health === true) {
+      await transport.requireFeatures(["dataTestAdhoc", "dataTestHealth"], options);
     }
     const body = buildArchiveFormData(archive);
     // One part holding a JSON array: Metabase reads each multipart value as one string or file.
@@ -278,6 +293,6 @@ export function dataTestResource(transport: Transport) {
     update: explain("update", update, (type, _id, patch) => writeRequirements(type, patch)),
     delete: explain("delete", remove, (type) => typeRequirements(type)),
     run: explain("run", run, (type) => typeRequirements(type)),
-    runAdhoc: explain("runAdhoc", runAdhoc),
+    runAdhoc: explain("runAdhoc", runAdhoc, (_archive, params) => adhocRequirements(params)),
   };
 }

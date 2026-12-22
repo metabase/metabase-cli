@@ -15,12 +15,15 @@ export interface SerializedTest {
 
 /**
  * One file a change touched, read before and after it: null where the file did not exist, could not
- * be read as a file, or did not parse.
+ * be read as a file, or did not parse. `gone` says the work tree holds no YAML file at `path`, as
+ * after a delete, a move, or a rename away from `.yaml`, apart from a file that is there and doesn't
+ * parse.
  */
 export interface ChangedFile {
   path: string;
   base: unknown;
   head: unknown;
+  gone: boolean;
 }
 
 const TestIdentity = z.object({ entity_id: z.string().min(1) }).loose();

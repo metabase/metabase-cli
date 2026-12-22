@@ -52,6 +52,7 @@ export function entityFileSelection(
 export interface EntityFileArchive {
   files: EntityFile[];
   archive: Uint8Array;
+  patterns: SerializationEntityFilePatterns;
 }
 
 /**
@@ -71,5 +72,5 @@ export async function archiveEntityFiles(
   }
   const paths = await selectEntityFiles(CURRENT_DIR, selection, patterns);
   const files = await readEntityFiles(CURRENT_DIR, paths);
-  return { files, archive: await archiveFiles(CURRENT_DIR, paths, interruptSignal) };
+  return { files, archive: await archiveFiles(CURRENT_DIR, paths, interruptSignal), patterns };
 }

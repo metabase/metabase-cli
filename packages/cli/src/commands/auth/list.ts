@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { displayUrl } from "@metabase/client/url";
+import { ConfigError } from "@metabase/client/errors";
+import { atPastHostRefusal, displayUrl, requestBase } from "@metabase/client/url";
 import type { ServerInfo } from "@metabase/client/version/probe";
 
 import {
@@ -42,12 +43,14 @@ const AuthProfileStatus = z.enum([
   "network-error",
   "server-error",
   "not-probed",
+  "invalid-url",
 ]);
 type AuthProfileStatusValue = z.infer<typeof AuthProfileStatus>;
 
 const AuthProfile = z.object({
   profile: z.string(),
-  url: z.string(),
+  // null when the stored URL isn't a valid URL, which may hold part of a password: `invalid-url`.
+  url: z.string().nullable(),
   method: ProfileAuthMethod,
   authenticated: z.boolean(),
   status: AuthProfileStatus,
@@ -66,6 +69,7 @@ const STATUS_LABEL: Readonly<Record<AuthProfileStatusValue, string>> = Object.fr
   "network-error": "Network error",
   "server-error": "Server error",
   "not-probed": "Not probed",
+  "invalid-url": "Invalid URL",
 });
 
 const authProfileView: ResourceView<AuthProfileJson> = {
@@ -89,8 +93,8 @@ function renderStatus(value: unknown): string {
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List configured authentication profiles" },
-  details: `A profile URL with an \`@\` past its host, as when a password holds an unencoded \`/\`, \`?\` or \`#\`, stops the list with exit 2, in words that quote none of it; percent-encode the password.`,
-  docs: "Probes every listed profile again, one at a time, which can refresh and save an expired OAuth token. `--limit` and `--offset` pick the profiles before any probe. `status` is `ok`, `auth-failed`, `network-error`, `server-error` or `not-probed` (no stored credential); for each `auth-failed` row, a warning gives the `mb auth login --profile <name>` command that renews it.",
+  details: `A profile whose stored URL isn't a valid URL, such as one with an \`@\` past its host, as when a password holds an unencoded \`/\`, \`?\` or \`#\`, isn't probed: its row has \`status\` \`invalid-url\`, \`url\` and \`lastFailure\` null, and stderr names it, quoting none of the URL. Log in to it again with the password percent-encoded.`,
+  docs: "Probes every listed profile with a valid URL again, one at a time, which can refresh and save an expired OAuth token. `--limit` and `--offset` pick the profiles before any probe. `status` is `ok`, `auth-failed`, `network-error`, `server-error`, `not-probed` (no stored credential) or `invalid-url`; for each `auth-failed` row, a warning gives the `mb auth login --profile <name>` command that renews it.",
   requires: ["user.current"],
   args: { ...outputFlags, ...listFlags },
   outputSchema: AuthProfileListEnvelope,
@@ -109,6 +113,11 @@ export default defineMetabaseCommand({
     renderList(envelope, authProfileView, ctx);
 
     for (const item of items) {
+      if (item.status === "invalid-url") {
+        warn(
+          `${item.profile}: its URL isn't a valid URL, so it isn't shown or probed. A password with an unencoded \`/\`, \`?\` or \`#\` makes one: run \`mb auth login --profile ${item.profile}\` with the password percent-encoded.`,
+        );
+      }
       if (item.status === "auth-failed" && item.lastFailure !== null) {
         warn(
           `${item.profile}: ${item.lastFailure.reason}. Run \`mb auth login --profile ${item.profile}\` to update the token.`,
@@ -128,6 +137,12 @@ interface NoCredsOutcome {
   kind: "no-creds";
 }
 
+// A URL that isn't valid, or that the parser would read with the user as its host: probing it would
+// send the credential there.
+interface InvalidUrlOutcome {
+  kind: "invalid-url";
+}
+
 interface SuccessOutcome {
   kind: "success";
   user: ProbedUser;
@@ -139,9 +154,27 @@ interface FailureOutcome {
   failure: VerifyFailure;
 }
 
-type VerificationOutcome = NoCredsOutcome | SuccessOutcome | FailureOutcome;
+type VerificationOutcome = NoCredsOutcome | InvalidUrlOutcome | SuccessOutcome | FailureOutcome;
+
+function isValidUrl(url: string): boolean {
+  if (atPastHostRefusal(url) !== null) {
+    return false;
+  }
+  try {
+    requestBase(url);
+    return true;
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      return false;
+    }
+    throw error;
+  }
+}
 
 async function verifyOne(record: ProfileRecord): Promise<VerificationEntry> {
+  if (!isValidUrl(record.url)) {
+    return { record, url: record.url, verification: { kind: "invalid-url" } };
+  }
   // Resolve from the record already in hand (listProfileRecords loaded it) rather than re-reading
   // and re-parsing the whole profiles.json once per profile.
   const resolved = resolveRecordCredential(record);
@@ -168,6 +201,9 @@ async function persistAndProject(entry: VerificationEntry): Promise<AuthProfileJ
   const { record, url, verification } = entry;
   if (verification.kind === "no-creds") {
     return toJson(record, "not-probed");
+  }
+  if (verification.kind === "invalid-url") {
+    return toJson(record, "invalid-url");
   }
   if (verification.kind === "success") {
     const probe = await writeProbeResult(record.name, {
@@ -209,16 +245,18 @@ function projectSuccess(
 
 function toJson(record: ProfileRecord, status: AuthProfileStatusValue): AuthProfileJson {
   const probe = record.lastProbe;
+  const invalid = status === "invalid-url";
   return {
     profile: record.name,
-    url: displayUrl(record.url),
+    url: invalid ? null : displayUrl(record.url),
     method: profileAuthMethod(record),
     authenticated: status === "ok",
     status,
     user: probe?.user ?? null,
     ...summarizeServer(probe),
     lastProbedAt: probe?.at ?? null,
-    lastFailure: record.lastFailure,
+    // A failure stored before the URL was refused can quote the host it read, a password's start.
+    lastFailure: invalid ? null : record.lastFailure,
   };
 }
 

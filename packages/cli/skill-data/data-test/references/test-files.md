@@ -117,9 +117,9 @@ serdes/meta:
 
 <!-- /requires -->
 
-## Check and run it
-
 <!-- requires: serializationLint -->
+
+## Check it
 
 From the root of the repository, `mb serialization normalize --file <test-file> --json` rewrites the file as an export would, or names the key it lacks.
 
@@ -127,12 +127,14 @@ From the root of the repository, `mb serialization normalize --file <test-file> 
 
 <!-- requires: dataTestAdhoc -->
 
+## Run it
+
 Send the whole repository with `--folder .`, so a test finds its fixture's file:
 
 ```bash
 mb serialization test --folder . --test <test-file> --json   # runs it against its entity in the files, else the instance's
 ```
 
-Metabase runs only transform tests from files. A card, segment, measure or action test in a file is refused with `unsupported-test-type`: it runs only once saved with `mb test create`.
+Metabase runs transform, card, segment and measure tests from files. An action test in a file is refused with `unsupported-test-type`: it runs only once saved with `mb test create`. A server that runs only transform tests from files refuses the others the same way.
 
 <!-- /requires -->
