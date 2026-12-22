@@ -148,9 +148,12 @@ function opacityOf(el: Element): number {
 }
 
 // A loader is a marked placeholder, a spinning icon, or a line that says only that it loads
-// ("Loading…", "Loading orders..."), never copy that names a loading dock.
+// ("Loading…", "Loading orders..."), never copy that names a loading dock. A placeholder's class
+// names a skeleton ("skeleton", "kpi-skeleton", a CSS module's "_skeleton_1v2rq_67"), and one that
+// only mentions it ("no-skeleton-gap") doesn't.
 function shownLoaders(): Element[] {
   const LOADING_TEXT = /^loading(?:(?:\s[^.…]{1,40})?(?:…|\.{3}))?$/i;
+  const SKELETON_CLASS = /skeleton(?:_[\w-]+_\d+)?$/i;
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const saying: Element[] = [];
   for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
@@ -158,10 +161,14 @@ function shownLoaders(): Element[] {
       saying.push(node.parentElement);
     }
   }
+  const skeletons = [...document.querySelectorAll('[class*="keleton"]')].filter((el) =>
+    [...el.classList].some((name) => SKELETON_CLASS.test(name)),
+  );
   const loaders = [
     ...document.querySelectorAll(
-      '[class*="skeleton"], [data-slot="skeleton"], [aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), [data-testid="loading-indicator"], [data-testid="loading-spinner"], .animate-spin',
+      '[data-slot="skeleton"], [aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), [data-testid="loading-indicator"], [data-testid="loading-spinner"], .animate-spin',
     ),
+    ...skeletons,
     ...saying,
   ].filter(isShown);
   return loaders.filter((el) => !loaders.some((other) => other !== el && other.contains(el)));
