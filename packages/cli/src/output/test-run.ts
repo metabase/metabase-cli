@@ -107,6 +107,14 @@ function maskedError(error: AdhocError): AdhocError {
   return { ...error, message: maskedMessage(error.message) };
 }
 
+function maskedExpectation(expectation: DataTestExpectationResult): DataTestExpectationResult {
+  if (expectation.status !== "error") {
+    return expectation;
+  }
+  const message = maskUrlUserinfo(expectation.error.message);
+  return { ...expectation, error: { ...expectation.error, message } };
+}
+
 function maskedEntry(entry: AdhocEntry): AdhocEntry {
   if (!isAdhocFileResult(entry)) {
     return { ...entry, error: maskedError(entry.error) };
@@ -114,7 +122,8 @@ function maskedEntry(entry: AdhocEntry): AdhocEntry {
   switch (entry.status) {
     case "passed":
     case "failed": {
-      return entry;
+      const expectations = entry.result.expectations.map(maskedExpectation);
+      return { ...entry, result: { ...entry.result, expectations } };
     }
     case "refused":
     case "error":
@@ -142,9 +151,9 @@ function maskedHealth(health: DataTestHealth): DataTestHealth {
 }
 
 /**
- * `run` as it may be printed: a test's error message, a planted bug's error and the reason a
- * transform's health wasn't measured can quote a connection URL, and its userinfo and credential
- * query parameters, such as a JDBC URL's `password`, are masked.
+ * `run` as it may be printed: the messages the server sends, a test's error, each expectation's, a
+ * planted bug's and the reason a transform's health wasn't measured, can quote a connection URL,
+ * and its userinfo and credential query parameters, such as a JDBC URL's `password`, are masked.
  */
 export function maskedAdhocRun(run: DataTestAdhocRun): DataTestAdhocRun {
   const masked = { ...run, results: run.results.map(maskedEntry) };
