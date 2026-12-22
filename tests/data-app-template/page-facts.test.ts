@@ -311,6 +311,7 @@ describe("collectFacts' card space", () => {
           edge: 20,
           innerWidth: 600,
           emptiest: 380,
+          underHead: true,
         },
         {
           label: "Waiting for a decision",
@@ -320,6 +321,7 @@ describe("collectFacts' card space", () => {
           edge: 1,
           innerWidth: 600,
           emptiest: 439,
+          underHead: false,
         },
       ],
       gutters: [{ between: "Last flagged and Waiting for a decision", charted: false, gap: 16 }],
@@ -413,6 +415,7 @@ describe("collectFacts' card space", () => {
         edge: 20,
         innerWidth: 1200,
         emptiest: 750,
+        underHead: true,
       },
     ]);
   });

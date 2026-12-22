@@ -370,6 +370,7 @@ function card(label: string, space: Partial<Item<"cardSpace">>): Item<"cardSpace
     edge: 20,
     innerWidth: 560,
     emptiest: 40,
+    underHead: true,
     ...space,
   };
 }
@@ -423,6 +424,7 @@ describe("checkRender's card space", () => {
       messages({
         cardSpace: [
           card("Store", sparse),
+          card("Notes", { ...sparse, underHead: false }),
           card("Urgent tickets", { width: 480, innerWidth: 440, emptiest: 320 }),
           card("Orders by week", { ...sparse, charted: true }),
           card("Open tickets", { ...sparse, table: true }),
@@ -430,7 +432,8 @@ describe("checkRender's card space", () => {
         ],
       }),
     ).toEqual([
-      '"Store" leaves a 664px strip of its 1176px width empty from top to bottom, over 30% of it.',
+      '"Store" leaves a 664px strip of its 1176px width empty under its head, over 30% of it.',
+      '"Notes" leaves a 664px strip of its 1176px width empty from top to bottom, over 30% of it.',
     ]);
   });
 

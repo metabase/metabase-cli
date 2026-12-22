@@ -61,7 +61,8 @@ export function cardSpaceFacts(page: PageHelpers) {
     const headEnd =
       title === null ? null : page.rowEnd(title.getBoundingClientRect().bottom, blocks);
     const body = headEnd === null ? [] : blocks.filter((block) => block.top >= headEnd - SLACK);
-    const filled = (body.length === 0 ? blocks : body).map((block) => [
+    const underHead = body.length > 0;
+    const filled = (underHead ? body : blocks).map((block) => [
       block.left - inner.left,
       block.right - inner.left,
     ]);
@@ -83,6 +84,7 @@ export function cardSpaceFacts(page: PageHelpers) {
       edge: edges.length === 0 ? null : Math.round(Math.min(...edges)),
       innerWidth: Math.round(inner.width),
       emptiest: page.emptiestRun(inner.width, filled),
+      underHead,
     };
   });
 
@@ -230,11 +232,12 @@ export const sparseCard: RenderRule<"sparse-card"> = {
   name: "sparse-card",
   fix: "give it what the decision needs (the figures behind a status, the record's recent history, what each choice changes), reaching across the card; or set it beside the content it belongs with, cards side by side; or fold a lone picker or title into the page header. Never narrow a card alone: the page beside it stays empty",
   check: ({ view, cardSpace, pageSpace }) => [
-    ...cardSpace.flatMap(({ label, width, charted, table, innerWidth, emptiest }) => {
+    ...cardSpace.flatMap(({ label, width, charted, table, innerWidth, emptiest, underHead }) => {
       const judged = width >= SPARSE_WIDTH_MIN && !charted && !table;
+      const down = underHead ? "under its head" : "from top to bottom";
       return judged && emptiest > innerWidth * SPARSE_SHARE
         ? [
-            `${quoted(label)} leaves a ${emptiest}px strip of its ${innerWidth}px width empty from top to bottom, over ${SPARSE_PERCENT}% of it.`,
+            `${quoted(label)} leaves a ${emptiest}px strip of its ${innerWidth}px width empty ${down}, over ${SPARSE_PERCENT}% of it.`,
           ]
         : [];
     }),
