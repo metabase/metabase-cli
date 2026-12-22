@@ -232,8 +232,9 @@ export function dataTestResource(transport: Transport) {
    * transform's query, runs that transform's tests against it, and reports in `health` which bugs
    * they catch, with no entry for a card, segment or measure; a server that doesn't answers without
    * `health`, which fails to parse. A file that Metabase's YAML reader can't read fails the whole
-   * request, and so does a test that runs, or an entity or fixture it reads, that does not match
-   * its model's schema. Other files are not checked, so lint the archive first. Superusers only.
+   * request, and so does a test that runs, or a transform or fixture it reads, that does not match
+   * its model's schema; a card, segment or measure that does not match ends its own tests in
+   * `error`. Other files are not checked, so lint the archive first. Superusers only.
    */
   async function runAdhoc(
     archive: Uint8Array,
