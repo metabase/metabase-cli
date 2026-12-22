@@ -7,10 +7,10 @@ import {
   apcaContrast,
   breakoutShades,
   contrast,
+  deepening,
   deepest,
   mix,
   toward,
-  vivid,
 } from "./color";
 import {
   BLACK,
@@ -118,7 +118,7 @@ function lineColor(brand: string, grounds: Grounds): string {
     const shows = (color: string, ground: string) => contrast(color, ground) >= NON_TEXT_TARGET;
     return deepen(brand, grounds.text, [grounds.surface], shows);
   }
-  return along(brand, [vivid(brand), deepest(brand)], (tone) => {
+  return along(brand, deepening(brand, deepest(brand)), (tone) => {
     return contrast(tone, grounds.surface) >= NON_TEXT_TARGET;
   });
 }

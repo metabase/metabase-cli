@@ -171,6 +171,10 @@ describe("deriveTokens", () => {
     ]);
   });
 
+  it("deepens a pale yellow's line toward brown, past the olive of its vivid", () => {
+    expect(brandTokens("#FFEB99").accentLine).toBe("#AD8D57");
+  });
+
   it("draws thin lines in the brand itself where it shows on the panel", () => {
     expect(brandTokens("#1A6B54").accentLine).toBe("#1A6B54");
   });
@@ -267,6 +271,10 @@ describe("breakoutShades", () => {
       ["#FFCC00", "#D19F00", "#A97700", "#875600"],
       ["#509EE3", "#2B79BE", "#98C6EE", "#09579C"],
     ]);
+  });
+
+  it("deepens a pale yellow toward brown, past the olive of its vivid", () => {
+    expect(breakoutShades("#FFEB99")).toEqual(["#FFEB99", "#D3B976", "#AD8D57", "#8E6A3F"]);
   });
 });
 
