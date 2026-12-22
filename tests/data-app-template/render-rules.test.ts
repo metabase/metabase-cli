@@ -488,7 +488,7 @@ describe("checkRender's card space", () => {
   });
 });
 
-function spread(left: string, right: string, gap: number): Item<"spreads"> {
+function spread(left: string, right: string | null, gap: number): Item<"spreads"> {
   return {
     label: "Staff per store",
     gap,
@@ -502,7 +502,7 @@ function spread(left: string, right: string, gap: number): Item<"spreads"> {
 }
 
 describe("checkRender's spread rows", () => {
-  it("fails neighbours in a card's row over 320px apart once per card, past its head, closer pairs and a narrow ledger", () => {
+  it("fails neighbours in a card's row over 320px apart once per card, a drawn box unquoted, past its head, closer pairs and a narrow ledger", () => {
     expect(
       messages({
         spreads: [
@@ -517,11 +517,13 @@ describe("checkRender's spread rows", () => {
             cardWidth: 544,
           },
           { ...spread("Store", "42", 760), label: "Headcount", figure: true },
+          { ...spread("Brown sugar", null, 640), label: "Stock" },
         ],
       }),
     ).toEqual([
       'In "Staff per store", "Taipei Garden Boba" and "4 active" sit 760px apart in one row with nothing between, over 320px, and 1 more row like it.',
       'In "Headcount", "Store" and "42" sit 760px apart in one row with nothing between, over 320px.',
+      'In "Stock", "Brown sugar" and a bar sit 640px apart in one row with nothing between, over 320px.',
     ]);
   });
 });
