@@ -536,6 +536,38 @@ describe("serialization test command", () => {
       ]);
     });
 
+    it("masks a password in a JDBC URL that an expectation's error quotes, with --json", async () => {
+      const quoted = `Connection to jdbc:postgresql://h/db?user=u&password=${SECRET} refused`;
+      const masked = "Connection to jdbc:postgresql://h/db?user=u&password=[REDACTED] refused";
+      const errored = { name: "none", type: "empty", status: "error" };
+      const failedTest = {
+        ...PASSED_TEST,
+        status: "failed",
+        result: {
+          ...PASSED_TEST.result,
+          status: "error",
+          expectations: [{ ...errored, error: { type: "query", message: quoted } }],
+        },
+      };
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ status: "failed", results: [failedTest] }),
+      ]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(parseJson(stdout, DataTestAdhocRun).results).toEqual([
+        {
+          ...failedTest,
+          result: {
+            ...failedTest.result,
+            expectations: [{ ...errored, error: { type: "query", message: masked } }],
+          },
+        },
+      ]);
+    });
+
     it("masks a password in a JDBC URL that a server error quotes", async () => {
       serve([
         jsonResponse(ENTITY_FILE_PATTERNS),
