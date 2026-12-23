@@ -230,6 +230,7 @@ export async function writeDataAppManifest({
   await writeProjectFile(
     join(dataAppDir(slug), DATA_APP_MANIFEST_FILE),
     [
+      "allowed_actions: []",
       "allowed_hosts: []",
       `collection: ${collectionEntityId}`,
       `entity_id: ${entityId}`,

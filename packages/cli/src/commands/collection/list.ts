@@ -35,7 +35,8 @@ const namespaceFlag = choiceArg(
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List collections" },
-  docs: "`--filter archived` lists the archived collections and the trash, and `--filter personal` only personal collections; neither includes the root collection. Every preset includes the Library collections that match it.",
+  details:
+    "`--filter archived` lists the archived collections and the trash, and `--filter personal` only personal collections; neither includes the root collection. Every preset includes the Library collections that match it.",
   requires: ["collection.list"],
   args: {
     ...outputFlags,

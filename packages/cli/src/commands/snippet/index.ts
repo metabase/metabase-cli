@@ -8,7 +8,7 @@ export default defineCommandGroup({
     "## A snippet is reusable SQL text",
     "A snippet is a named, reusable piece of native (SQL) query text.",
   ].join("\n\n"),
-  skills: [{ skill: "core", purpose: "native-SQL snippets and body input" }],
+  skills: [{ skill: "native-sql", purpose: "include a snippet in a native query" }],
   subCommands: {
     list: () => import("./list").then((mod) => mod.default),
     get: () => import("./get").then((mod) => mod.default),

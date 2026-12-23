@@ -1,40 +1,44 @@
 import { ConfigError } from "@metabase/client/errors";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 
-export type ErrorCode =
-  | "usage.unknown-command"
-  | "usage.unknown-flag"
-  | "usage.missing-argument"
-  | "usage.invalid-value"
-  | "usage.conflicting-flags"
-  | "auth.not-logged-in"
-  | "auth.rejected"
-  | "auth.forbidden"
-  | "auth.profile-refreshed"
-  | "auth.profile-refreshed-maybe-applied"
-  | "server.feature-missing"
-  | "server.route-missing"
-  | "server.no-matching-sdk"
-  | "server.version-too-old"
-  | "http.not-found"
-  | "http.conflict"
-  | "http.rate-limited"
-  | "http.redirect"
-  | "http.client-error"
-  | "http.server-error"
-  | "network.unreachable"
-  | "network.tls"
-  | "timeout"
-  | "environment.missing-tool"
-  | "environment.tool-failed"
-  | "environment.unwritable"
-  | "environment.not-ignored"
-  | "interrupted"
-  | "input.invalid"
-  | "response.unexpected-shape"
-  | "write.partial"
-  | "result.failed"
-  | "internal";
+// Scripts branch on these, so a value is stable once released.
+export const ERROR_CODES = [
+  "usage.unknown-command",
+  "usage.unknown-flag",
+  "usage.missing-argument",
+  "usage.invalid-value",
+  "usage.conflicting-flags",
+  "auth.not-logged-in",
+  "auth.rejected",
+  "auth.forbidden",
+  "auth.profile-refreshed",
+  "auth.profile-refreshed-maybe-applied",
+  "server.feature-missing",
+  "server.version-too-old",
+  "server.route-missing",
+  "server.no-matching-sdk",
+  "http.not-found",
+  "http.conflict",
+  "http.rate-limited",
+  "http.redirect",
+  "http.client-error",
+  "http.server-error",
+  "network.unreachable",
+  "network.tls",
+  "timeout",
+  "environment.missing-tool",
+  "environment.tool-failed",
+  "environment.unwritable",
+  "environment.not-ignored",
+  "interrupted",
+  "input.invalid",
+  "response.unexpected-shape",
+  "write.partial",
+  "result.failed",
+  "internal",
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export class CodedConfigError extends ConfigError {
   readonly code: ErrorCode;
