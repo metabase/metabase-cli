@@ -125,7 +125,7 @@ function apcaContrast(text: string, background: string): number {
   return raw < 0.1 ? 0 : (raw - 0.027) * 100;
 }
 
-function reads(color: string, ground: string): boolean {
+export function reads(color: string, ground: string): boolean {
   return contrast(color, ground) >= TEXT_TARGET && apcaContrast(color, ground) >= APCA_TEXT_MIN;
 }
 
@@ -134,7 +134,7 @@ function reads(color: string, ground: string): boolean {
 function deepen(brand: string, text: string, grounds: string[]): string {
   for (let amount = 0; amount <= 1; amount += MIX_STEP) {
     const candidate = mix(brand, text, amount);
-    if (grounds.every((ground) => contrast(candidate, ground) >= TEXT_TARGET)) {
+    if (grounds.every((ground) => reads(candidate, ground))) {
       return candidate;
     }
   }

@@ -7,6 +7,7 @@ import {
   contrast,
   deriveTokens,
   fontFaceRules,
+  reads,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 import type { Tokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 import {
@@ -179,6 +180,22 @@ describe("deriveTokens", () => {
         (ground) => contrast(accentInk, ground) >= TEXT_CONTRAST,
       ),
     ).toEqual([true, true, true]);
+  });
+
+  it("lightens a dark app's text inks until they clear APCA's Lc 45 as well as the ratio", () => {
+    const green = deriveTokens({ ...look, brand: "#1A6B54" }, dark);
+    const grounds = [dark.bg, dark.surface, green.accentSubtle];
+    expect({
+      accentInk: green.accentInk,
+      inkReads: grounds.every((ground) => reads(green.accentInk, ground)),
+      textSecondarySelected: green.textSecondarySelected,
+      secondaryReads: reads(green.textSecondarySelected, green.accentSubtle),
+    }).toEqual({
+      accentInk: "#7BA89C",
+      inkReads: true,
+      textSecondarySelected: "#999FA4",
+      secondaryReads: true,
+    });
   });
 
   it("derives Metabase's own brand tokens against a dark app's grounds, where the instance sets no brand", () => {
