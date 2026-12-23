@@ -45,14 +45,16 @@ function utcDay(year: number, month: number, day: number): Date {
 }
 
 // The calendar day a value names, at UTC midnight: the day it is written with, whatever its
-// offset, so "2026-05-01T23:00:00-07:00" is May 1 in every viewer's time zone.
+// offset, so "2026-05-01T23:00:00-07:00" is May 1 in every viewer's time zone. A day the
+// calendar lacks, such as "2026-02-30", is `null` rather than the day it would roll over to.
 export function calendarDay(value: DateValue): Date | null {
   const match = ISO_DAY.exec(value);
   if (!match) {
     return null;
   }
-  const [, year, month, day] = match;
-  return utcDay(Number(year), Number(month) - 1, Number(day));
+  const [, year, month, day] = match.map(Number);
+  const date = utcDay(year, month - 1, day);
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
 }
 
 // A value past midnight means the data stops, or starts, partway through that day.

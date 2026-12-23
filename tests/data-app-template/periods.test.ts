@@ -117,6 +117,7 @@ describe("completeWindow", () => {
   it.each([
     [{ lastDate: "2026-05-01", count: 0 }, "count must be a whole number of buckets, 1 or more: 0"],
     [{ lastDate: "May 2026", count: 1 }, "Not a date: May 2026"],
+    [{ lastDate: "2026-02-30", count: 1 }, "Not a date: 2026-02-30"],
     [
       { lastDate: "2026-05-01", count: "all" as const },
       'count "all" needs firstDate, the data\'s first date',
