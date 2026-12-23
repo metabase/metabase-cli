@@ -61,14 +61,21 @@ function isRendered(node: ts.Node): boolean {
       ts.isConditionalExpression(parent) && parent.condition !== current;
     const isPassThroughOperation =
       ts.isBinaryExpression(parent) && PASS_THROUGH_OPERATORS.has(parent.operatorToken.kind);
+    const isGuardedOperand =
+      ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+      parent.right === current;
     const passes =
       ts.isJsxExpression(parent) ||
       ts.isParenthesizedExpression(parent) ||
       ts.isTemplateSpan(parent) ||
       ts.isTemplateExpression(parent) ||
       ts.isAsExpression(parent) ||
+      ts.isSatisfiesExpression(parent) ||
+      ts.isNonNullExpression(parent) ||
       isBranchOfConditional ||
-      isPassThroughOperation;
+      isPassThroughOperation ||
+      isGuardedOperand;
     if (!passes) {
       return false;
     }
