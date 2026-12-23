@@ -34,7 +34,7 @@ Metabase's font and the instance's, one Metabase ships or its own files, load fr
 `npm run brief -- --playbook none --instance <look>` (section 1) starts `BRIEF.md` at the app's root. Fill in every `<…>` before writing UI code; later changes read it. Keep each label at the start of its line:
 
 - `Request:` the user's request in one line.
-- `Playbook:` its name alone, as `npm run brief` writes it. Runners read this line.
+- `Playbook:` its name alone, as `npm run brief` writes it. Leave it as it is: tools read this line.
 - `Job:` who uses the app and the job it does for them.
 - `Idea:` the one idea the app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't. Write the idea you will build, not a list to pick from.
 - `Instance:` the instance read, as `npm run brief` writes it. Leave it as it is: `src/look.ts` is written from it.
