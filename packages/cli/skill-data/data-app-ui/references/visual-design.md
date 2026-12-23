@@ -43,8 +43,8 @@ Metabase's font and the instance's, one Metabase ships or its own files, load fr
 
 ## 3. Before handoff
 
-Polish what the page drew, which the source can't show, in two rounds at most:
+Polish what the page drew, which the source can't show:
 
 1. With `npm run dev` running, run `npm run check:render`. It opens the page at a desktop's width and a phone's without clicking anything, and prints `FAIL <rule> <view>` and the fix for each break the page drew. Fix every FAIL.
 2. When you can see images, open `.render/desktop.png` and `.render/mobile.png` and check them against: one thing leads the first screen and does the brief's Job; the page is the brief's Idea, not a generic page of this data; are interactive elements obvious at a glance, every action a button you'd click without hovering it first; no date or figure wraps, and no table has a column it could fold into the row's identity; no number shows twice; every chart's labels read, and a trend ends at the last complete period, never a partial one read as a drop; each action's button is in sight and says what it does. Fix what fails.
-3. Run `npm run check:render` once more. Stop there, and name anything left in your final message.
+3. After your last edit, fixes for the typecheck and the tests included, run `npm run check:render` again and fix what it finds. When a FAIL is left after two rounds of fixes, hand off and name it in your final message.
