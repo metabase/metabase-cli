@@ -138,4 +138,4 @@ The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set i
 
 ## Before handoff
 
-Run `npm run test:unit` and `npm run typecheck` after every round of edits, and `npm run test:e2e` once the pages render data; all three pass before the app is released (`data-app`, _Release_).
+Run `npm run test:unit` and `npm run typecheck` after every round of edits, and `npm run test:e2e` once the pages render data; all three pass before the app is released (`data-app`, _Release_). `npm run test:unit` passes with no test at all, so before release check that its `Test Files` count has one for each component that renders data or runs an action.
