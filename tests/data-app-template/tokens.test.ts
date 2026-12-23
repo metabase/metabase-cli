@@ -164,19 +164,43 @@ describe("deriveTokens", () => {
     }).toEqual({ onPrimary: "#000000", nearBlackClearsRatio: true });
   });
 
+  const dark = {
+    ...METABASE_TOKENS,
+    mode: "dark",
+    bg: "#15161A",
+    surface: "#1E2026",
+    text: "#F2F2F3",
+  };
+
   it("lightens the brand's text instead, where the app's own grounds are dark", () => {
-    const dark = {
-      ...METABASE_TOKENS,
-      bg: "#15161A",
-      surface: "#1E2026",
-      text: "#F2F2F3",
-    };
     const { accentInk, accentSubtle } = deriveTokens({ ...look, brand: "#1A6B54" }, dark);
     expect(
       [dark.bg, dark.surface, accentSubtle].map(
         (ground) => contrast(accentInk, ground) >= TEXT_CONTRAST,
       ),
     ).toEqual([true, true, true]);
+  });
+
+  it("derives Metabase's own brand tokens against a dark app's grounds, where the instance sets no brand", () => {
+    const metabase = deriveTokens(look, dark);
+    expect({
+      accentSubtle: metabase.accentSubtle,
+      accentInk: metabase.accentInk,
+      primary: metabase.primary,
+      onPrimary: metabase.onPrimary,
+      inkReads: [dark.bg, dark.surface, metabase.accentSubtle].every(
+        (ground) => contrast(metabase.accentInk, ground) >= TEXT_CONTRAST,
+      ),
+      secondaryReadsOnTint:
+        contrast(metabase.textSecondarySelected, metabase.accentSubtle) >= TEXT_CONTRAST,
+    }).toEqual({
+      accentSubtle: "#28394C",
+      accentInk: "#63A8E5",
+      primary: "#509EE3",
+      onPrimary: "#1C1B1A",
+      inkReads: true,
+      secondaryReadsOnTint: true,
+    });
   });
 });
 

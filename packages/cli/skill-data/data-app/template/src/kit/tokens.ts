@@ -181,8 +181,13 @@ function brandTokens(brand: string, grounds: Grounds): BrandTokens {
   };
 }
 
+// Metabase's own brand tokens are set for its light grounds; a dark app derives them from its brand.
+function metabaseBrandTokens(grounds: Grounds): BrandTokens {
+  return grounds.mode === "light" ? METABASE_BRAND_TOKENS : brandTokens(METABASE_BRAND, grounds);
+}
+
 export function deriveTokens({ brand, charts, font }: Look, grounds: Grounds = METABASE_TOKENS) {
-  const brandSet = brand === null ? METABASE_BRAND_TOKENS : brandTokens(brand, grounds);
+  const brandSet = brand === null ? metabaseBrandTokens(grounds) : brandTokens(brand, grounds);
   return {
     ...grounds,
     ...brandSet,
