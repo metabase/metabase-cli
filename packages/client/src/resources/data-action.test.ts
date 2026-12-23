@@ -70,6 +70,44 @@ const TABLE_ACTION = {
   ],
 };
 
+// An HTTP action imported from git has no creator or query; it is in a Data actions folder.
+const HTTP_ACTION = {
+  id: 9,
+  name: "postToSlack",
+  description: "Post a message to the support channel",
+  type: "http_action",
+  model_id: null,
+  collection_id: 31,
+  database_id: null,
+  parameters: [
+    {
+      id: "text",
+      slug: "text",
+      name: "Text",
+      type: "string/=",
+      target: ["variable", ["template-tag", "text"]],
+      required: true,
+    },
+  ],
+  visualization_settings: null,
+  archived: false,
+  public_uuid: null,
+  entity_id: "sLaCkPoStMeSsAgE0ExA1",
+  creator_id: null,
+  created_at: "2026-12-03T03:04:05.678Z",
+  updated_at: "2026-12-03T03:04:05.678Z",
+  http_action: {
+    service: "IV7OKnQHmFV6Q2_ugBPA_",
+    parameters: [{ slug: "text", type: "string", required: true }],
+    request: {
+      method: "POST",
+      path: "/chat.postMessage",
+      body: { type: "json", content: { channel: "C0123456789", text: "{{params.text}}" } },
+    },
+  },
+  status: { status: "needs-setup", reasons: ["These secrets aren't set: slack_bot_token."] },
+};
+
 const TABLE_ACTION_CREATE_BODY: DataActionCreateInput = {
   name: "Rename customer",
   type: "implicit",
@@ -93,6 +131,23 @@ const V64_SERVER = createServerProfile({
   tokenFeatures: null,
 });
 
+const HTTP_ACTIONS_SERVER = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { "data-apps": true },
+});
+
+// A profile cached before the server was upgraded to one with HTTP actions.
+const CACHED_66_SERVER = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { "data-apps": true },
+});
+
 const JSON_REQUEST_HEADERS = {
   accept: "application/json",
   "content-type": "application/json",
@@ -106,6 +161,13 @@ const JSON_READ_HEADERS = {
   "x-api-key": "mb_wire_test_key",
 };
 
+const PROBE_CALL = {
+  url: `https://mb.example.com/metabase${PROBE_PATH}`,
+  method: "GET",
+  headers: JSON_READ_HEADERS,
+  body: null,
+};
+
 function clientOver(responses: Array<Response>, server: ServerProfile = HEAD_SERVER) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
@@ -117,13 +179,14 @@ function clientOver(responses: Array<Response>, server: ServerProfile = HEAD_SER
 }
 
 describe("data action resource wire requests", () => {
-  it("sends the list request without a query string", async () => {
-    const { mb, capture } = clientOver([jsonResponse([ACTION])]);
+  it("probes the server, then sends the list request without a query string", async () => {
+    const { mb, capture } = clientOver([probeResponse(HEAD_SERVER), jsonResponse([ACTION])]);
 
     const result = await mb.dataAction.list();
 
     expect(result).toEqual({ data: [ACTION], total: null });
     expect(capture.calls).toEqual([
+      PROBE_CALL,
       {
         url: "https://mb.example.com/metabase/api/action",
         method: "GET",
@@ -134,7 +197,7 @@ describe("data action resource wire requests", () => {
   });
 
   it("reads a data action without a collection on a server whose data actions have none", async () => {
-    const { mb } = clientOver([jsonResponse([ACTION_V64])], V64_SERVER);
+    const { mb } = clientOver([probeResponse(V64_SERVER), jsonResponse([ACTION_V64])], V64_SERVER);
 
     const result = await mb.dataAction.list();
 
@@ -153,6 +216,41 @@ describe("data action resource wire requests", () => {
         headers: JSON_READ_HEADERS,
         body: null,
       },
+    ]);
+  });
+
+  it("asks a server with HTTP actions to list them, and reads one imported from git, which has no creator", async () => {
+    const { mb, capture } = clientOver(
+      [probeResponse(HTTP_ACTIONS_SERVER), jsonResponse([ACTION, HTTP_ACTION])],
+      HTTP_ACTIONS_SERVER,
+    );
+
+    const result = await mb.dataAction.list();
+
+    expect(result).toEqual({ data: [ACTION, HTTP_ACTION], total: null });
+    expect(capture.calls).toEqual([
+      PROBE_CALL,
+      {
+        url: "https://mb.example.com/metabase/api/action?include-http=true",
+        method: "GET",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
+    ]);
+  });
+
+  it("asks for HTTP actions when the probe answers a server that has them, whatever the cached profile says", async () => {
+    const { mb, capture } = clientOver(
+      [probeResponse(HTTP_ACTIONS_SERVER), jsonResponse([ACTION, HTTP_ACTION])],
+      CACHED_66_SERVER,
+    );
+
+    const result = await mb.dataAction.list();
+
+    expect(result).toEqual({ data: [ACTION, HTTP_ACTION], total: null });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+      "https://mb.example.com/metabase/api/action?include-http=true",
     ]);
   });
 

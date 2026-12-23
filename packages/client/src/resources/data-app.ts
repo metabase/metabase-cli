@@ -117,10 +117,12 @@ export function dataAppResource(transport: Transport) {
   }
 
   /**
-   * From the implicit actions of an app's YAML files, its `src/metabase.actions.ts`: a
-   * `defineAction` export per action, under its `name`, typed by the parameters it takes. From its
-   * `defineAction` exports, on a server that generates from them, the YAML files of the actions
-   * they define, by file name in its collection's directory. Superusers only.
+   * From the actions of an app's YAML files, its own implicit ones and those it lists, its
+   * `src/metabase.actions.ts`: a `defineAction` export per implicit action, typed by the parameters
+   * it takes, and a `defineHttpAction` export per HTTP action, typed by its parameters and result,
+   * each under its `name`. From its `defineAction` exports, on a server that generates from them,
+   * the YAML files of the actions they define, by file name in its collection's directory.
+   * Superusers only.
    */
   function generateActions<P extends DataAppGenerateActionsInput>(
     params: P,

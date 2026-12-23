@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ImplicitActionKind } from "@metabase/client/domain/data-action";
+import { DataAppHttpActionDefinition } from "@metabase/client/domain/data-app";
 import { type DatasetQuery, ExternalQuery } from "@metabase/client/domain/query";
 import { ConfigError } from "@metabase/client/errors";
 import { featureGap, type ServerProfile } from "@metabase/client/version/profile";
@@ -44,6 +45,13 @@ export const SerializedImplicitAction = z
     visualization_settings: z.record(z.string(), z.unknown()).nullish(),
   })
   .loose();
+export type SerializedImplicitAction = z.infer<typeof SerializedImplicitAction>;
+
+/** What a data app reads of an HTTP action's serialized file: the keys Metabase declares it from. */
+export const SerializedHttpAction = DataAppHttpActionDefinition.extend({
+  entity_id: ENTITY_ID,
+}).loose();
+export type SerializedHttpAction = z.infer<typeof SerializedHttpAction>;
 
 /** The external query that reads `table`, which the instance answers with the table's id in it. */
 export function tableQuery(table: TablePath): ExternalQuery {
@@ -120,7 +128,11 @@ const RESERVED_WORDS: ReadonlySet<string> = new Set([
   "yield",
 ]);
 
-const GENERATED_FILE_IMPORTS: ReadonlySet<string> = new Set(["defineAction", "defineQuery"]);
+const GENERATED_FILE_IMPORTS: ReadonlySet<string> = new Set([
+  "defineAction",
+  "defineHttpAction",
+  "defineQuery",
+]);
 
 function camelCase(name: string): string {
   return name

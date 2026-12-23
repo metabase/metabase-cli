@@ -6,7 +6,7 @@ import * as fc from "fast-check";
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 
 import { ConfigError, ValidationError } from "@metabase/client/errors";
-import { FEATURE_NAMES } from "@metabase/client/version/features";
+import { FEATURE_NAMES, FEATURE_RULES } from "@metabase/client/version/features";
 import type { ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 import { parseTag } from "@metabase/client/version/tag";
@@ -694,6 +694,7 @@ describe("the shipped skills", () => {
       "data-app-ui": ["dataApps"],
       "data-test": ["transformTests"],
       "git-sync": ["remoteSync"],
+      "http-action": ["dataAppHttpActions"],
       serialization: ["serializationLint"],
       transform: ["transforms"],
     });
@@ -718,6 +719,7 @@ describe("the shipped skills", () => {
       "data-workflow",
       "document",
       "git-sync",
+      "http-action",
       "mbql",
       "metabase-cli",
       "metadata",
@@ -746,6 +748,22 @@ describe("the shipped skills", () => {
 
     expect([read(66).includes(exportsFlow), read(66).includes(filesFlow)]).toEqual([true, false]);
     expect([read(67).includes(exportsFlow), read(67).includes(filesFlow)]).toEqual([false, true]);
+  });
+
+  it.each([
+    ["core", "- **`http-action`** — HTTP actions to outside services."],
+    ["data-app-actions", "## Shared actions"],
+    ["data-app-testing", "### HTTP actions"],
+  ])("shows %s's HTTP actions passage only on a server with HTTP actions", (name, passage) => {
+    const skill = findSkillByName(loadAllSkills(), name);
+    const shown = (major: number) =>
+      readSkillContent(skill, {
+        includeExtras: true,
+        profile: profileAt(major, DATA_APP_TOKENS),
+      }).body.includes(passage);
+    const { since } = FEATURE_RULES.dataAppHttpActions;
+
+    expect([shown(since - 1), shown(since)]).toEqual([false, true]);
   });
 
   it("list the root's commands in core by task, in the groups and order of `mb --help`", () => {

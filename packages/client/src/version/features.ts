@@ -26,6 +26,9 @@ export const FEATURE_RULES = {
   // Metabase writes an app's `src/metabase.queries.ts` and `src/metabase.actions.ts` from the
   // questions and actions the request names.
   dataAppGeneratedTypeScript: { since: 67, tokenFeature: "data-apps" },
+  // HTTP actions and their services: test runs, the services' secrets and variables, and their
+  // declarations in an app's generated `src/metabase.actions.ts`.
+  dataAppHttpActions: { since: 67, tokenFeature: "data-apps" },
   // Metabase writes an app's `src/metabase.schema.ts`, and the YAML files of its questions and
   // actions from their `defineQuery` and `defineAction` exports.
   dataAppSchemaGeneration: { since: 65, until: 66, tokenFeature: "data-apps" },

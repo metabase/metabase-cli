@@ -1,0 +1,18 @@
+# What an import refuses
+
+Each message follows `The HTTP action "<name>" is invalid: <path>: ` (`The HTTP action is invalid: <path>: ` in a draft test, `mb http-action test --file`), or `The HTTP service "<name>" is invalid: <path>: ` for a service. The ones you can meet:
+
+- `must start with a letter and hold only letters, digits and underscores` (a name or slug)
+- `These placeholders aren't declared in parameters: {{params.<slug>}}.`; `Unknown placeholder {{user.name}}.`
+- `min_items can't be more than max_items.` (or `than 100 without max_items`); `Each parameter needs its own slug: <slug>.`; `A hidden parameter needs a default.`
+- `must be empty or start with a single /, and hold no ? or #` (the `path`); `A path segment of the URL can't be . or ..`
+- `Only a header can send a secret: {{secrets.<name>}}.` (a secret in the `path`, `query` or `body`)
+- `A GET request can't have a body.`; `Header names can't differ only in case: <names>.`; `The header name <name> isn't an HTTP token.`; `The value of the header <name> can't contain a line break.`
+- `The query is sent as written, so it can't hold {{params.<slug>}}. Pass values as $name through variables.`; `The query isn't valid GraphQL: <the parser's message>`
+- `Invalid template "<text>": Invalid query: found '[[' or '{{' with no matching ']]' or '}}'` (a lone `{{` or `[[`), and `... [[...]] clauses must contain at least one '{{...}}' clause.`
+- `A request that sends {{request.id}}, an idempotency key, can't cache its result.`, `A PUT request writes, so it can't cache its result.` and `A GraphQL mutation or subscription writes, so it can't cache its result.`, each followed in an action by `Set the action's cache to false to keep no result.`
+- `ttl_seconds can only lower the service's 300.`; `The service doesn't cache its result, so its actions can't.`
+- `An HTTP action computes its parameters from its definition.` (top-level `parameters`); `An HTTP action has no model.`; `An HTTP action can't be made public.`
+- A draft test only: `The service of this HTTP action is missing.` (`http_action.service`), which an import takes, keeping the action broken until the service comes.
+- `mb data-app generate-actions`, for an action an app lists: `The HTTP action <export> is invalid:` and the path and message of each part of `http_action` its schema refuses.
+- A service: `A service can't use {{params.*}}: only its actions can.`; `The scheme and host of the URL must be literal or come from variables.`; `The URL must be an http or https URL with a host.`; `The URL of a service has no query or fragment: its actions add them.`; `Each name is listed once, ignoring case: <name>.` (`secrets` or `variables`); `must be an origin, scheme://host[:port], with scheme http or https and no path` (an `allowed_hosts` entry); `A service file can't use the entity id <id>, which a built-in service has.`, on its own.

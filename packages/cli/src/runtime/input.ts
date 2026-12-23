@@ -20,6 +20,8 @@ export interface InputSources {
 
 export const DEFAULT_FLAG_NAME = "--body";
 
+const FILE_FLAG_NAME = "--file";
+
 export const STDIN_ARG = "-";
 
 /** Whether `--api-key` asks for the key on stdin, which then holds no body. */
@@ -131,27 +133,48 @@ export async function apiKeyFromStdin(
 }
 
 async function readFileSource(path: string, sources: InputSources): Promise<string> {
+  if (!sources.stdinHoldsApiKey) {
+    return await readFileFlag(path, FILE_FLAG_NAME, false);
+  }
+  const bytes = await readFileApartFromStdin(path, bodyStdinHeldError(sources));
+  return bytes.toString("utf8");
+}
+
+/**
+ * The text of the file at `path`, given as `flag`, or of stdin for `-`. Under `--api-key -` stdin
+ * holds the key, so `-` and a path that opens stdin are refused.
+ */
+export async function readFileFlag(
+  path: string,
+  flag: string,
+  stdinHoldsApiKey: boolean,
+): Promise<string> {
+  if (stdinHoldsApiKey) {
+    const refusal = stdinHeldError(`a file with ${flag} <path>`);
+    const bytes = await readFileApartFromStdin(path, refusal, flag);
+    return bytes.toString("utf8");
+  }
   if (path === STDIN_ARG) {
     return await drainStdin(interruptSignal);
-  }
-  if (sources.stdinHoldsApiKey) {
-    const bytes = await readFileApartFromStdin(path, bodyStdinHeldError(sources));
-    return bytes.toString("utf8");
   }
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    throw fileReadError(path, error);
+    throw fileReadError(path, error, flag);
   }
 }
 
-/** The bytes at `path`, or `refusal` thrown when the path opens this process's own stdin. */
+/**
+ * The bytes at `path`, given as `flag`, or `refusal` thrown when the path opens this process's own
+ * stdin.
+ */
 export async function readFileApartFromStdin(
   path: string,
   refusal: CodedConfigError,
+  flag = FILE_FLAG_NAME,
 ): Promise<Buffer> {
   const bytes = await readUnlessStdin(path).catch((error: unknown) => {
-    throw fileReadError(path, error);
+    throw fileReadError(path, error, flag);
   });
   if (bytes === null) {
     throw refusal;
@@ -163,7 +186,7 @@ export async function readFileApartFromStdin(
 // the file. Linux's `stat` follows them to stdin's own file, but its `open` refuses a socket there;
 // macOS's `stat` stops at a devfs node, but its `open` duplicates the descriptor without reading it.
 // `null` for such a path leaves the refusal to the caller, outside the catch that rewrites a read's
-// own errors as `--file cannot be read`.
+// own errors as `<flag> cannot be read`.
 async function readUnlessStdin(path: string): Promise<Buffer | null> {
   if (path === STDIN_ARG) {
     return null;
@@ -187,13 +210,13 @@ function isSameFile(left: BigIntStats, right: BigIntStats): boolean {
   return left.dev === right.dev && left.ino === right.ino;
 }
 
-// A `--file` the OS cannot read, missing, a directory or unreadable, is the caller's path to fix.
-export function fileReadError(path: string, error: unknown): unknown {
+// A file flag the OS cannot read, missing, a directory or unreadable, is the caller's path to fix.
+export function fileReadError(path: string, error: unknown, flag = FILE_FLAG_NAME): unknown {
   if (isFileNotFoundError(error)) {
-    return new ConfigError(`--file not found: ${path}`);
+    return new ConfigError(`${flag} not found: ${path}`);
   }
   if (isSystemError(error)) {
-    return new ConfigError(`--file cannot be read: ${path} (${error.message})`);
+    return new ConfigError(`${flag} cannot be read: ${path} (${error.message})`);
   }
   return error;
 }

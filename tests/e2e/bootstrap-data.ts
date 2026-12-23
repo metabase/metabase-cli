@@ -39,6 +39,8 @@ export const SeededIds = z.object({
   libraryDataCollectionId: z.number().int().positive().nullable().default(null),
   // The slug of the data app the bootstrap imports, `null` on a server that can't import one.
   dataAppSlug: z.string().nullable().default(null),
+  // The id of the built-in Linear HTTP service, `null` on a server that serves no HTTP services.
+  linearServiceId: z.number().int().positive().nullable().default(null),
   // The admin's personal collection, the only personal collection a snapshot holds.
   adminPersonalCollectionId: z.number().int().positive(),
 });

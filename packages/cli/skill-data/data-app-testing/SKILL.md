@@ -95,6 +95,34 @@ The response is what the action's kind answers (`data-app-actions`): `created-ro
 
 <!-- /requires -->
 
+<!-- requires: dataAppHttpActions -->
+
+### HTTP actions
+
+Mock each shared HTTP action the code runs: a non-admin's dev preview is refused every one, and a test never calls the service.
+
+```tsx
+import { mockDataAppAction, mockDataAppActionError } from "@metabase/embedding-sdk-react/testing";
+import { getDeal, listProjects, requestDiscount } from "../metabase.actions";
+
+const discountMock = mockDataAppAction(requestDiscount, { status: "pending_approval" });
+const dealMock = mockDataAppAction(getDeal, { name: "Acme", amount: 1200 });
+const pagesMock = mockDataAppAction(listProjects, ({ after }) =>
+  after === undefined ? { end_cursor: "c-1", has_next_page: true } : { has_next_page: false },
+);
+const refusedMock = mockDataAppActionError(requestDiscount, {
+  status: 400,
+  errorCode: "upstream-rejected",
+  message: "Discount too large",
+});
+```
+
+- A mock checks the parameters against the action's declared types and answers the result, or what the function returns for the call's parameters, one page per cursor for `useActionInfiniteQuery`.
+- Assert the parameters a control sends and the state after the answer, and one error state per `errorCode` the UI shows.
+- `mockDataAppActionNoAccess(requestDiscount)` is the only mock that makes `canExecute` false, as for a viewer who can't read the action's subcollection: a call rejects with 403 `no-access`. Test the hidden or disabled control with it.
+
+<!-- /requires -->
+
 ## End-to-end tests
 
 The specs in `e2e/` are Playwright tests against the dev preview (`data-app`, _Dev preview_) and the instance's real data: they check that the pieces fit — every page opens, its questions return rows, its actions exist — not that the numbers are right. `npm run test:e2e` starts the preview, or reuses one already running, so it needs `<repo>/.env.local` like `npm run dev`; the first run on a machine needs `npx playwright install chromium`.
@@ -133,6 +161,12 @@ The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set i
 <!-- requires: dataAppGeneratedTypeScript -->
 
 The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set in the job's environment, against an instance that has the tables the app's questions and actions name: the preview runs each from its YAML file in the repository. CI installs the SDK from `package.json`, so it needs a published version there: a `file:` path to a local build resolves only on the machine that has it.
+
+<!-- /requires -->
+
+<!-- requires: dataAppHttpActions -->
+
+A spec that reaches a shared HTTP action calls its service for real: the preview never caches, so every page load is a call, and each counts against the per-user limits (60 calls a minute that reach the service). Keep `useActionInfiniteQuery`'s `maxPages` small, and submit an HTTP write only when the user says yes. In CI, the instance needs the services and their values set, and `DATA_APP_MB_API_KEY` an admin's key, as the preview runs HTTP actions for an admin alone.
 
 <!-- /requires -->
 

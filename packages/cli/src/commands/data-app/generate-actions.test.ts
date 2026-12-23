@@ -189,4 +189,198 @@ describe("data-app generate-actions command", () => {
       }),
     );
   });
+
+  describe("the shared actions the app lists in allowed_actions", () => {
+    const REQUEST_DISCOUNT_FILE = [
+      "name: requestDiscount",
+      "entity_id: RequestDiscountAction",
+      "type: http_action",
+      "http_action:",
+      "  service: crmservicehttpaction1",
+      "  parameters:",
+      "    - slug: deal_id",
+      "      type: integer",
+      "      required: true",
+      "  request:",
+      "    method: POST",
+      "    path: /deals/{{params.deal_id}}/discounts",
+      "serdes/meta:",
+      "  - model: Action",
+      "",
+    ].join("\n");
+
+    function listActions(...entityIds: string[]): void {
+      put(
+        "data_apps/sales/data_app.yaml",
+        [
+          "allowed_actions:",
+          ...entityIds.map((entityId) => `  - action_id: ${entityId}`),
+          `collection: ${APP_COLLECTION}`,
+          "",
+        ].join("\n"),
+      );
+    }
+
+    it("sends a listed HTTP action from its file under collections/data_actions/", async () => {
+      await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
+      listActions("RequestDiscountAction");
+      put("collections/data_actions/crm/requestdiscount.yaml", REQUEST_DISCOUNT_FILE);
+      const capture = serve([probeResponse(liveServerAt(67)), textResponse("export {};\n")]);
+
+      await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
+
+      expect(process.exitCode).toBe(0);
+      expect(parseJson(String(capture.calls.at(-1)?.body), z.unknown())).toEqual({
+        actions: [
+          {
+            name: "requestDiscount",
+            entity_id: "RequestDiscountAction",
+            type: "http_action",
+            http_action: {
+              service: "crmservicehttpaction1",
+              parameters: [{ slug: "deal_id", type: "integer", required: true }],
+              request: { method: "POST", path: "/deals/{{params.deal_id}}/discounts" },
+            },
+          },
+        ],
+      });
+    });
+
+    it("sends a listed implicit action with its table resolved, as one of the app's own", async () => {
+      await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
+      listActions("RefundOrderAction0000");
+      put(
+        "collections/data_actions/shop/refund_order.yaml",
+        [
+          "name: refund_order",
+          "entity_id: RefundOrderAction0000",
+          "type: implicit",
+          "implicit:",
+          "  - kind: row/update",
+          "    table_id: [Sample, PUBLIC, ORDERS]",
+          "serdes/meta:",
+          "  - model: Action",
+          "",
+        ].join("\n"),
+      );
+      const capture = serve([
+        probeResponse(liveServerAt(67)),
+        jsonResponse({
+          query: {
+            "lib/type": "mbql/query",
+            database: 1,
+            stages: [{ "lib/type": "mbql.stage/mbql", "source-table": 42 }],
+          },
+        }),
+        textResponse("export {};\n"),
+      ]);
+
+      await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
+
+      expect(process.exitCode).toBe(0);
+      expect(parseJson(String(capture.calls.at(-1)?.body), z.unknown())).toEqual({
+        actions: [
+          {
+            name: "refund_order",
+            entity_id: "RefundOrderAction0000",
+            kind: "row/update",
+            table_id: 42,
+          },
+        ],
+      });
+    });
+
+    it.each([
+      ["no collections/data_actions/ folder", null],
+      ["a collections/data_actions/ folder of other actions", REQUEST_DISCOUNT_FILE],
+    ])("refuses a listed entity ID that no file has, with %s", async (_label, otherFile) => {
+      await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
+      listActions("MissingAction00000000");
+      if (otherFile !== null) {
+        put("collections/data_actions/crm/requestdiscount.yaml", otherFile);
+      }
+      const capture = serve([probeResponse(liveServerAt(67))]);
+
+      await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        "data_apps/sales/data_app.yaml lists the action MissingAction00000000, which no file under collections/data_actions/ holds",
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([`${TARGET.url}${PROBE_PATH}`]);
+    });
+
+    it("refuses a listed action of a type the app can't declare, naming it, before calling the instance", async () => {
+      await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
+      listActions("RenameOrderAction0000");
+      put(
+        "collections/data_actions/shop/rename_order.yaml",
+        [
+          "name: rename_order",
+          "entity_id: RenameOrderAction0000",
+          "type: query",
+          "serdes/meta:",
+          "  - model: Action",
+          "",
+        ].join("\n"),
+      );
+      const capture = serve([probeResponse(liveServerAt(67))]);
+
+      await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        "data_apps/sales/data_app.yaml lists the query action rename_order (collections/data_actions/shop/rename_order.yaml): only implicit and HTTP actions are declared",
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([`${TARGET.url}${PROBE_PATH}`]);
+    });
+
+    it("refuses a listed HTTP action file by the key its schema refuses", async () => {
+      await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
+      listActions("RequestDiscountAction");
+      put(
+        "collections/data_actions/crm/requestdiscount.yaml",
+        REQUEST_DISCOUNT_FILE.replace("http_action:", "http_actions:"),
+      );
+      const capture = serve([probeResponse(liveServerAt(67))]);
+
+      await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
+
+      expect(process.exitCode).toBe(1);
+      expect(errorMessageOf(stderr)).toBe(
+        [
+          "collections/data_actions/crm/requestdiscount.yaml: value did not match expected schema",
+          "  /http_action: Invalid input: expected record, received undefined",
+        ].join("\n"),
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([`${TARGET.url}${PROBE_PATH}`]);
+    });
+
+    it("refuses an own and a listed action whose names give one export", async () => {
+      await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
+      listActions("RequestDiscountAction");
+      put("collections/data_actions/crm/requestdiscount.yaml", REQUEST_DISCOUNT_FILE);
+      put(
+        "collections/data_apps/data_app__sales/request_discount.yaml",
+        [
+          "name: request discount",
+          "entity_id: OwnDiscountAction0000",
+          `collection_id: ${APP_COLLECTION}`,
+          "type: implicit",
+          "implicit:",
+          "  - kind: row/create",
+          "    table_id: [Sample, PUBLIC, ORDERS]",
+          "serdes/meta:",
+          "  - model: Action",
+          "",
+        ].join("\n"),
+      );
+      serve([probeResponse(liveServerAt(67))]);
+
+      await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toContain("would both be exported as `requestDiscount`");
+    });
+  });
 });
