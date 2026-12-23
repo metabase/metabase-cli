@@ -1,6 +1,6 @@
 ---
 name: core
-description: Foundations for driving Metabase from the terminal with the `mb` CLI — authentication and named profiles, the flag/output/`--json` conventions every command shares, JSON body input, command discovery via `--help` and `mb schema`, and the per-resource footguns (db, table, field, upload, content translation, card, dashboard, collection, segment, measure, timeline, alert, subscription, library, setting, search, eid). Load first for any `mb` task; it routes to the specialized skills for deeper work.
+description: Foundations for driving Metabase from the terminal with the `mb` CLI — authentication and named profiles, the flag/output/`--json` conventions every command shares, JSON body input, and command discovery via `--help` and `mb schema`, where each command's own rules are (db, table, field, upload, content translation, card, dashboard, collection, segment, measure, timeline, alert, subscription, library, setting, search, eid). Load first for any `mb` task; it routes to the specialized skills for deeper work.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 ---
 
@@ -119,12 +119,24 @@ Single-quoted `'EOF'` stops the shell interpolating `$vars` inside the JSON.
 
 Write working files to **`./.scratch`** (`mkdir -p ./.scratch` first), never `/tmp`: better permissions, kept for the session, reviewable by the user.
 
+On an update, a list field usually replaces the whole stored list, and what you leave out is deleted: read the current list in full first, and check in the command's `--help` how.
+
+After a create or edit, give the user the link from `mb open <type> <id> --no-browser`.
+
+<!-- requires: remoteSync -->
+
+Content in a remote-synced collection may depend only on synced content: depending on the server, a write that breaks this is refused, or the export fails, naming the content outside sync scope. Build versioned content inside the synced collection; to move existing content in, see `git-sync`.
+
+<!-- /requires -->
+
 ## Discovering commands and schemas
+
+**Before you use a command for the first time, read `mb <noun> --help` and then `mb <noun> <verb> --help`.** The command's own rules are there and not in this skill: required body fields, what an update replaces, refusals, limits. The noun's page holds what all its verbs share and lists them; the verb's page holds the rest.
 
 Cheapest source that answers the question wins:
 
 - What nouns/verbs exist? → `mb --help`, then `mb <noun> --help`. Add `--json` for a `{command, description}` index (root: every command).
-- What flags does a command take? → `mb <command> --help` — flags with enums and defaults, examples, ~1 KB.
+- What flags does a command take? → `mb <command> --help` — its rules, flags with enums and defaults, examples.
 - Body shape before authoring, output before parsing? → `mb schema <command>`: the body's JSON Schema, a feature a field needs in its `description`; `--output` for output.
 - Flags, arg types, needed features? → `mb <command> --help --json`.
 
@@ -135,59 +147,14 @@ mb schema card list --output  # output schema before parsing
 mb transform --help --json | jq -r '.commands[].command'  # verbs under "transform"
 ```
 
-## Resource quirks worth memorizing
-
-What `--help` doesn't say: footguns and non-obvious behaviors.
-
-- **db traversal: the hydration ladder.** Start with `database get <db-id> --include tables`, the compact table map (id, name, schema, description), one call for most databases; then `table fields <table-id>` per relevant table. `--include tables.fields` is the full rollup, for small databases only. Hundreds of tables? Traverse by schema (`database schemas <db-id>` → `database schema-tables <db-id> <schema>`) or find tables by name (`search <term> --models table --db-id <db-id> --limit 10`). `db sync-schema` / `rescan-values` queue async work and return `{status:"ok"}` at once; `sync-schema --wait` blocks until `initial_sync_status: complete`.
-- **table fields.** `table get` never returns fields on its own — pass `--include fields` (compact; `--full` adds FK targets and dimensions) or use `table fields <id>` (list envelope). `table update` patches table-level metadata only; physical columns aren't editable.
-- **field has no `list`.** Fields are per-table: `table get <id> --include fields`. Never enumerate fields across a whole db (context blow-up). `field summary` is live cardinality `{field_id, count, distincts}`; `field values` is the cached distinct set (`has_more_values: true` ⇒ truncated cache). `field update` patches metadata only (`base_type` isn't editable) — this is where you set a column's `semantic_type` or foreign-key target.
-- **upload (CSV → tables).** `upload csv --file <path>` creates a new table + model (prints `{model_id, table_id}`); `upload append <table-id>` / `upload replace <table-id> --file <path>` add to / overwrite a table **previously created by upload** (columns must match). The destination db+schema is admin-configured, not per-call: `mb setting get uploads-settings --json` (admin only; `db_id: null` ⇒ uploads off). `--collection <id|root>` only sets the model's collection. Max 50 MB. Errors: **"The uploads database is not configured."** = no db has uploads enabled; **"Uploads are not enabled."** = the append/replace target isn't an uploaded table.
-<!-- requires: contentTranslation -->
-- **content-translation.** Admin-only, and separate from Remote Sync. `content-translation download > translations.csv` streams the complete active dictionary; `content-translation upload --file translations.csv` replaces every active translation with the file's, so always upload the complete CSV, never a partial patch. An empty dictionary downloads as Metabase's four-row sample dictionary — don't re-upload it as real translations. Metabase limits dictionaries to 1.5 MiB.
-<!-- /requires -->
-- **card.** `dataset_query` is the `mbql/query` object itself (→ `mbql`). `--export-format csv|xlsx` streams the raw export (pipe to a file), bypassing the JSON envelope. `archive` is the only delete; unarchive with `update --body '{"archived":false}'`. `visualization_settings` keys are scoped by `display` and aren't pre-flighted — see `visualization`.
-- **dashboard.** Dashcards round-trip through `PUT /api/dashboard/:id` (no per-dashcard endpoint): `update-dashcard <dash-id> <dashcard-id>` patches one safely; `update --body '{"dashcards":[…]}'` replaces the set (omitted ids are deleted; negative ids are new cards). Every dashcard, existing ones too, needs `card_id`; a non-question card is `card_id:null` plus `visualization_settings.virtual_card` (`{display:"text"|"heading"|"link"|…}`). `create` takes the **same** array, so lay out the whole dashboard in one call. `create`/`update` pre-flight every positive `card_id` and exit **2** with `{ok:false,errors:[…]}` on a bad ref (non-bypassable). `dashboard get <id>` (or `--full`) hydrates dashcards/tabs; `list` omits them. **The grid is 24 columns:** full-width is `size_x: 24`; keep `col + size_x ≤ 24` and don't overlap (the server stores collisions as sent). Load the `dashboard` skill (layout patterns, per-chart default sizes) before composing `dashcards`.
-- **dashboard parameters (filters).** The `parameters` array holds a dashboard's filter widgets; read it with `dashboard get <id> --fields parameters --json` (no separate verb). **Editing replaces the _whole_ array** (like dashcards): read-modify-write, and omitting a parameter deletes it. A parameter filters a card only once **mapped** in that dashcard's `parameter_mappings`; unmapped, it is an inert widget. `type` is a **closed enum**; an unlisted value is refused with the allowed set. `dashboard parameter-values <id> <parameter-id> [--query <substr>]` fetches a widget's selectable values (`{values, has_more_values}`; `--query` matches a substring, any case). Load the `dashboard` skill (types, ids, mapping targets, value sources) before authoring `parameters`.
-<!-- requires: contentVerification -->
-- **verify.** `card verify <id>` / `dashboard verify <id>` (admins only) mark it verified (rank boost, `search --verified`). `--remove` (or a card query edit) withdraws it; `--text` adds a note; `get <id> --fields moderation_reviews` reads it. Verify only what you checked and the user approved.
-<!-- /requires -->
-- **alert / subscription are two unrelated systems.** An `alert` watches one **card** and fires on a send condition; a `subscription` delivers one **dashboard** on a schedule. Their schedules, channels and recipients differ, so the bodies are not interchangeable. Both silently deliver nowhere without SMTP or a Slack app: check `mb setting get 'email-configured?'` (quote it; `?` is a shell glob) first. Their list fields (`handlers`/`subscriptions`, `channels`/`cards`) **replace wholesale** on update, so adding a recipient is a read-modify-write. `mb card alerts <id>` and `mb dashboard subscriptions <id>` list what is attached; `archive` deactivates rather than deletes. Load the `notification` skill before authoring either body.
-- **snippet `--archived` is a swap, not a union** — list returns _either_ active _or_ archived rows. (Same for `--filter archived` on dashboard/collection.)
-- **segment / measure.** `update` and `archive` require a non-blank `revision_message` (audit-logged); the CLI does not synthesize it on `update`. `archive` defaults to `"Archived via mb CLI"` — override with `--revision-message`. `definition` is a flat MBQL clause (→ `mbql`): segment = a filter, measure = exactly one aggregation.
-- **timeline / timeline-event.** A timeline's events draw only on time-series questions saved in the **same collection** (`collection_id`; null = root) — not sub-collections, never on dashboard cards — and only when the event's `timestamp` falls inside the chart's range. Event `create` requires `timestamp` (ISO 8601), `timezone` (IANA name), `time_matters` (false = date-only), and `timeline_id`; no default timeline is created. There is no `timeline-event list`; use `timeline events <id>` (`--archived` to include archived). Archiving a timeline cascades to its events; `delete` is a **hard** delete of both — prefer `archive`.
-- **collection `<ref>`** (`get`/`items`): positive int, `root`, `trash`, or a 21-char entity_id; `update`/`archive` take the int only. `collection items` pages the server, pulling only what the cap can show. `collection tree` is **JSON-only** and hides the Library without `--include-library`. A transform collection needs `collection create --namespace transforms`. `update` keeps `archived` unless `--archived` is given.
-<!-- requires: remoteSync -->
-- **remote-synced collections.** Synced content may depend only on synced content: depending on the server, a write that breaks this is refused, or the export fails, naming the content outside sync scope. Build versioned content inside the synced collection; to move existing content in, see `git-sync`.
-<!-- /requires -->
-- **setting set** parses the value as **strict JSON**: a string is `'"value"'` (inner quotes), booleans `true`/`false`, numbers bare. Wrong quoting silently errors — confirm with `setting get <key>` after. `setting get --json` works on every value type (wrapping bare-text responses into `{key, value}`).
-- **search vs. list.** Enumerate with `… list` verbs; `search` ranks a query or spans resources. `--search-native-query` matches native query text and keeps only query-bearing models; dashboard questions need `--include-dashboard-questions`.
-<!-- requires: transforms -->
-- **transform.** Iterate with `transform update <id>`, never `delete` + `create` (keeps the row, `entity_id`, materialized table, and YAML filename — avoids `_2` suffixes and noisy git history). `transform run` needs `--wait` (or `--sync`, which also waits for the output table to register and returns `target_table_id`) or you get only `{run_id, final:null}`. (→ `transform`.)
-<!-- /requires -->
-- **setup is one-shot.** `mb setup` walks `/api/setup` for a **fresh** instance only and errors on a configured one; mostly for bootstrapping local / e2e instances.
-- **eid** translates a string entity id → numeric id: `mb eid --model <model> <eid1,eid2> --json`. Entity ids are NanoIDs that can start with `-`, which the positional form misreads as a flag (shell quotes don't help) — for those, use `--body '{"entity_ids":{"card":["-…"]}}'` (a JSON string is immune to flag parsing).
-<!-- requires: library -->
-- **library.** The Library is a curated subtree (`library-data` "Data" + `library-metrics` "Metrics" under a `library` root): tables in **Data** lead data pickers and rank up in search; metrics in **Metrics** lead nav, search, and the query builder. `library get` shows its Data/Metrics collection ids; `library create` provisions it (idempotent). `library publish --table-ids/--db-ids/--schemas` publishes tables into Data, **resolving the Data collection and creating the Library if absent**; each `--schemas` entry is `<db-id>:<schema>` (`1:public`), not a bare name. `publish` cascades to upstream FK dependencies, `unpublish` to downstream dependents; both need **admin or data-analyst** (Curate alone won't publish) and exit **403** without write **and** query permission on every affected table.
-<!-- /requires -->
-- **query / uuid.** `mb query` runs MBQL (`--dry-run` → run; `mbql`). `mb uuid --count <n>` mints an aggregation's `lib/uuid` (`mbql`) and document node `_id`s (`document`).
-- **open.** After a create or edit, give the user the link from `mb open <type> <id> --no-browser`.
-<!-- requires: library, remoteSyncFlagsAnyCollection -->
-- **library in git-sync.** `mb git-sync add-collection <library-id>` (the root) makes exports carry published tables' metadata (see `git-sync`).
-<!-- /requires -->
-- **lint.** `mb lint --help`.
-<!-- requires: library, tableListPublishedFilter -->
-- `table list --published-only` lists only published tables.
-<!-- /requires -->
-
 ## Specialized skills (load on demand)
 
-This file is enough for any single-command task. For anything deeper, load the relevant skill (`mb skills get <name>`) **proactively**.
+This file and the command's `--help` are enough for any single-command task. For anything deeper, load the relevant skill (`mb skills get <name>`) **proactively**.
 
 - **`mbql`** — authoring/fixing any MBQL query body (`mb query`, card `dataset_query`, transform `source.query`, measure/segment `definition`); reading `--dry-run` errors.
 - **`native-sql`** — authoring a native SQL `dataset_query` with parameters: template tags, field filters vs. raw variables, snippets, card references, and wiring a tag to a dashboard filter. The SQL fallback when MBQL can't express it (`mbql` first).
 - **`visualization`** — choosing a card's `display` and authoring `visualization_settings`. The presentation counterpart to `mbql`.
-- **`dashboard`** — building interactive dashboards: wiring filters (parameters + mappings), linked/cascading filters, cross-filtering, click behavior, series, and tabs. Load beyond a plain card-layout task.
+- **`dashboard`** — laying out dashcards on the 24-column grid and building interactive dashboards: wiring filters (parameters + mappings), linked/cascading filters, cross-filtering, click behavior, series, and tabs. Load before you compose `dashcards` or `parameters`.
 - **`metadata`** — setting field/table metadata: semantic types, foreign-key targets, dropdown/scan behavior, and column visibility, and the downstream features each unlocks. Load when editing what a column _means_, not its data.
 - **`notification`** — scheduled delivery: question alerts (`mb alert`) and dashboard subscriptions (`mb subscription`). Choosing between them, the two schedule/recipient contracts, channel prerequisites, testing a send.
 <!-- requires: transforms -->

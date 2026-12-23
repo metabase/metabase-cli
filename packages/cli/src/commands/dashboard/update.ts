@@ -6,7 +6,11 @@ import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
 
-import { CARD_REFERENCE_REFUSAL, preflightDashcardCardReferences } from "./preflight";
+import {
+  CARD_REFERENCE_REFUSAL,
+  DASHBOARD_LAYOUT_RULES,
+  preflightDashcardCardReferences,
+} from "./preflight";
 
 export default defineMetabaseCommand({
   meta: {
@@ -14,14 +18,20 @@ export default defineMetabaseCommand({
     description: "Update a dashboard (and optionally its dashcards/tabs) by id",
   },
   details: [
-    "Every dashcard must include card_id (a card id, or null for a virtual card). Any positive card_id is pre-flight-validated (exists and readable, not archived) before the PUT.",
-    CARD_REFERENCE_REFUSAL,
-    "dashcards and tabs each replace the whole list. A body with dashcards and no tabs keeps the current tabs, and on a dashboard with several tabs every dashcard then needs its dashboard_tab_id. Send tabs to change them, or [] with every dashboard_tab_id null to remove them all.",
-  ].join(" "),
-  docs: "In `dashcards` and `tabs`, an entry the list leaves out is deleted, and a negative id creates a new one.",
+    "dashcards, tabs and parameters each replace the whole list, and an entry the list leaves out is deleted. To change one dashcard, use `mb dashboard update-dashcard`. To change a list, read it with `mb dashboard get <id> --json --fields parameters,dashcards,tabs --max-bytes 0`, edit it and send all of it. Never send back the output of a plain `get --json`: it leaves out `parameters` and each dashcard's `series` and settings, so the filters and overlaid series would be lost. The `dashboard` skill shows how to trim what you read.",
+    "A body with dashcards and no tabs keeps the current tabs, and on a dashboard with several tabs every dashcard then needs its dashboard_tab_id. Send tabs to change them, or [] with every dashboard_tab_id null to remove them all.",
+    [
+      "Every dashcard must include card_id (a card id, or null for a virtual card). Any positive card_id is pre-flight-validated (exists and readable, not archived) before the PUT.",
+      CARD_REFERENCE_REFUSAL,
+    ].join(" "),
+    DASHBOARD_LAYOUT_RULES,
+  ].join("\n\n"),
   skills: [
-    { skill: "dashboard", purpose: "wiring filters, cross-filtering, click behavior, tabs" },
-    { skill: "visualization", purpose: "dashcard visualization_settings and the 24-column grid" },
+    {
+      skill: "dashboard",
+      purpose: "24-column grid layout, filters, cross-filtering, click behavior, tabs",
+    },
+    { skill: "visualization", purpose: "dashcard visualization_settings" },
   ],
   requires: ["dashboard.update", "dashboard.checkCardReferences"],
   args: {

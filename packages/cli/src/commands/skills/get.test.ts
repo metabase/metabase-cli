@@ -503,14 +503,17 @@ describe("skills get command", () => {
 
 // `core` is the skill every agent is told to load first, and a skill is one indivisible row: once
 // the first row outgrows the default cap, `get --all --json` opens on an empty window. The
-// ceiling belongs at commit time, not in an agent session.
+// ceiling belongs at commit time, not in an agent session, and well short of the cap, so that core
+// is trimmed long before an agent loses it.
+const CORE_ROW_MAX_BYTES = 16_000;
+
 describe("the shipped skills", () => {
-  it("open `get --all --json` with core under the default output cap", () => {
+  it("open `get --all --json` with core well under the default output cap", () => {
     const payloads = loadVisibleSkills().map((info) =>
       readSkillContent(info, { includeExtras: false, profile: null }),
     );
     const envelope = { ...windowList(payloads, FULL_RANGE), unavailable: null };
 
-    expect(capListEnvelope(envelope, DEFAULT_MAX_BYTES).data[0]?.name).toBe("core");
+    expect(capListEnvelope(envelope, CORE_ROW_MAX_BYTES).data[0]?.name).toBe("core");
   });
 });
