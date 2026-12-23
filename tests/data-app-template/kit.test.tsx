@@ -8,12 +8,7 @@ import factory from "@cli/skill-data/data-app/template/src/index";
 import { renderWithProviders } from "@cli/skill-data/data-app/template/src/test/render";
 import { sdkTheme } from "@cli/skill-data/data-app/template/src/kit/theme";
 import { fontFaces, rootTokenStyle } from "@cli/skill-data/data-app/template/src/kit/tokens";
-import {
-  AppError,
-  AppRoot,
-  Skeleton,
-  useNarrow,
-} from "@cli/skill-data/data-app/template/src/kit/ui";
+import { AppError, AppRoot, useNarrow } from "@cli/skill-data/data-app/template/src/kit/ui";
 
 const UI_CSS = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -118,20 +113,6 @@ describe("AppRoot", () => {
   it("renders its children inside the root", () => {
     const root = renderAppRoot();
     expect(root).toContainElement(screen.getByRole("heading", { level: 1, name: "x" }));
-  });
-});
-
-describe("Skeleton", () => {
-  it("holds the given height at full width, hidden from assistive tech", () => {
-    const skeleton = render(<Skeleton height={40} />).container.firstElementChild;
-    if (!(skeleton instanceof HTMLElement)) {
-      throw new Error("Skeleton rendered no element");
-    }
-    expect({
-      ariaHidden: skeleton.getAttribute("aria-hidden"),
-      height: skeleton.style.height,
-      width: skeleton.style.width,
-    }).toEqual({ ariaHidden: "true", height: "40px", width: "100%" });
   });
 });
 

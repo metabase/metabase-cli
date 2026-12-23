@@ -58,19 +58,6 @@
   }
 }
 
-.skeleton {
-  display: block;
-  border-radius: var(--radius-control);
-  background: var(--app-surface-subtle);
-  animation: pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.5;
-  }
-}
-
 .stateTitle {
   font-size: 15px;
   font-weight: 700;
