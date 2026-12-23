@@ -28,7 +28,7 @@ The work, in order:
 1. Scaffold the app in the synced repository and install the SDK.
 2. Give it data: its questions and the `src/metabase.queries.ts` that defines them (`data-app-data`); writes are `data-app-actions`.
 3. Read `data-app-ui` (`mb skills get data-app-ui`) before you write any UI, whatever the request: every app keeps to the _Floor_, and one whose `package.json` has `brief` takes the instance's look into `src/look.ts` and writes its brief, `npm run brief`, then `BRIEF.md` (_Visual design_).
-4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`), and pass `npm run check:render` on the running preview, again after your last edit.
+4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`), and polish the page with `npm run check:render` (`data-app-ui`, _Before handoff_).
 5. Pass the tests, then release the app (_Release_).
 
 For every later change: first pass the checks in _An existing project_ (_Scaffold and install_), then change the source, then release (_Release_). The live app changes only through the import.
