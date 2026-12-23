@@ -182,8 +182,8 @@ export const FEATURE_RULES = {
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
-  // Saved data tests and test fixtures are graph nodes, and `dependents_count` counts them. 66.2 is
-  // the first release with them; 66.0 and 66.1, which this major-only rule also covers, lack them.
+  // Saved data tests and test fixtures are graph nodes, and `dependents_count` counts them. 66.1.2
+  // is the first release with them; this major-only rule also covers 66.0 to 66.1.1, which lack them.
   dataTestDependencyGraph: { since: 66 },
   // From v66 no database stands in for the saved questions.
   savedQuestionsDatabase: { since: 58, until: 65 },
