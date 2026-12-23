@@ -11,7 +11,7 @@ An **HTTP action** (Metabase 67 and later) is a call to an outside service that 
 
 Every action calls a **service**, the setup shared by every call to one backend: its root URL, headers (the credentials), response handling, secrets and variables. The action adds its method, path, query, body, parameters and result.
 
-Actions and services are YAML files in the synced repository, read-only on the instance, which an import (`mb git-sync import`) brings in. An action belongs to no app: it lives in a Data actions folder, and each app that runs it lists it in its `data_app.yaml` `allowed_actions`. Listing an action in an app and using it in the app's code is separate work: use skill discovery. Pass `--profile <name>` to every command.
+Actions and services are YAML files in the synced repository, read-only on the instance, which an import (`mb git-sync import`) brings in. An action belongs to no app: it lives in a subcollection of Data actions, and each app that runs it lists it in its `data_app.yaml` `allowed_actions`. Listing an action in an app and using it in the app's code is separate work: use skill discovery. Pass `--profile <name>` to every command.
 
 ## When to write one
 
@@ -20,9 +20,19 @@ Actions and services are YAML files in the synced repository, read-only on the i
 - **One action serves every app that lists it.** Look for one that already makes the call (`grep -rl` under `collections/data_actions/`) and list it; never write a copy for a second app.
 - **One service serves every action of a backend**: a built-in one, or a file under `services/` (_Services_).
 
+## Subcollections
+
+Settle the subcollections with the user before writing any action, once for all the actions of the task. A subcollection of Data actions decides who can run its actions (_Who can run it_), so the grouping is the user's choice. In the repository, a subcollection is a folder, `collections/data_actions/<folder>/`, beside its file `collections/data_actions/<folder>.yaml`:
+
+1. Propose the default: one subcollection per service, named after the service, holding every action of that service. All Linear actions go in the subcollection `linear`: the folder `collections/data_actions/linear/`, beside its file `collections/data_actions/linear.yaml`. Use the service's subcollection when the repository already has it.
+2. Ask the user one question: that grouping, or one of their own?
+3. Suggest no other grouping, and give no example of one.
+4. A user who wants their own grouping describes it. Follow it exactly.
+5. Write no action and no subcollection file until the user has answered.
+
 ## The file
 
-An action is a YAML file in a Data actions folder, `collections/data_actions/<folder>/<name in lowercase>.yaml`, or at the Data actions root, `collections/data_actions/<name in lowercase>.yaml`:
+An action is a YAML file in a subcollection's folder, `collections/data_actions/<folder>/<name in lowercase>.yaml`, or at the Data actions root, `collections/data_actions/<name in lowercase>.yaml`:
 
 ```yaml
 name: postSupportMessage
@@ -51,12 +61,12 @@ serdes/meta:
   - model: Action
 ```
 
-- It holds `name`, `description`, `entity_id`, `type: http_action`, the `http_action` map, placeholders as written, and `serdes/meta`. An action in a folder has `collection_id`, the folder's `entity_id`; one at the root has none. No `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings`, `visualization_settings`, `query` or `implicit`: an HTTP action has none of them, and the lint refuses them.
+- It holds `name`, `description`, `entity_id`, `type: http_action`, the `http_action` map, placeholders as written, and `serdes/meta`. An action in a subcollection has `collection_id`, the subcollection's `entity_id`; one at the root has none. No `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings`, `visualization_settings`, `query` or `implicit`: an HTTP action has none of them, and the lint refuses them.
 - `http_action.service` is the service's entity ID (_Services_).
 - Each `entity_id` comes from `mb nano-id`, never invented. Keep the action's when editing: apps list the action by it. An ID can start with `-`: put `--` before it where a command takes it as an argument.
 - `name` is camelCase: a letter, then letters, digits and underscores. It names the action's export in an app's generated `src/metabase.actions.ts`.
 
-Write each new folder's file, `collections/data_actions/<folder>.yaml`, as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces. Its `entity_id`, from `mb nano-id`, is its actions' `collection_id`.
+Write each new subcollection's file, `collections/data_actions/<folder>.yaml`, as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces. Its `entity_id`, from `mb nano-id`, is its actions' `collection_id`.
 
 ```yaml
 name: Support
@@ -198,7 +208,7 @@ response:
 
 ## What the checks refuse
 
-- `mb serialization lint --folder .` checks each file's keys and types, and that each entity ID it names exists: a key an HTTP action can't have, a missing `http_action`, or a folder that isn't there. It reads the `http_action` map as any JSON.
+- `mb serialization lint --folder .` checks each file's keys and types, and that each entity ID it names exists: a key an HTTP action can't have, a missing `http_action`, or a subcollection that isn't there. It reads the `http_action` map as any JSON.
 - `mb serialization normalize --folder collections/data_actions` rewrites each file as Metabase writes it, so the next export changes nothing.
 - `mb http-action test --file <file> --params '<json>'` checks the `http_action` map as an import does, against the service on the instance, and calls it.
 - An import refuses what the test refuses, with the message `The HTTP action "<name>" is invalid: <path>: <message>; ...`. Every message: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
@@ -210,27 +220,27 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 ## Write, check, commit
 
 1. Look under `collections/data_actions/` for an action that already makes the call, and list it instead. Pick its service: a built-in, a file under `services/`, or a new one, imported first on its own (_Change a service_).
-2. Propose grouping the actions by service, and ask whether the user wants another grouping (_Who can run it_). Mint the IDs with `mb nano-id`, and write a new folder's file (_The file_).
+2. Settle the subcollections with the user (_Subcollections_). Mint the IDs with `mb nano-id`, and write a new subcollection's file (_The file_).
 3. Write each new or changed action's file, and list it in each app that runs it, in its `data_app.yaml` `allowed_actions` (use skill discovery).
 4. Run `mb serialization lint --folder .` until it reports nothing for the files, then `mb serialization normalize --folder collections/data_actions`, which rewrites them as Metabase writes them.
 5. **Set the values with the user** before testing: ask how they want to enter each secret and variable that isn't set, then check that every one is set before going on, as `references/values.md` says (_Enter a value_, _Check before going on_). Each other instance gets its values the same way, after its import.
 6. Run `mb http-action test --file collections/data_actions/<folder>/<file>.yaml --params '<json>'` for each new or changed action: it checks the definition against the service on the instance, and calls the service with this instance's values, so a write writes. Test a write only when the user agrees, with values they chose.
 7. `mb git-sync is-dirty --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
-8. **An action goes in one commit with the app that lists it**, never in a commit of its own before the app: the app's one commit holds the action files, their folders' files and the app (use skill discovery to release the app). Commit to the branch the instance syncs, push, and run `mb git-sync import`. A refused file fails the import: fix it, commit, push, import again. Then `is-dirty` reports nothing; if it lists files you wrote, Metabase writes them otherwise: export them and pull, or the next import refuses.
+8. **An action goes in one commit with the app that lists it**, never in a commit of its own before the app: the app's one commit holds the action files, their subcollections' files and the app (use skill discovery to release the app). Commit to the branch the instance syncs, push, and run `mb git-sync import`. A refused file fails the import: fix it, commit, push, import again. Then `is-dirty` reports nothing; if it lists files you wrote, Metabase writes them otherwise: export them and pull, or the next import refuses.
 9. Check it: `mb eid --model action <entity_id> --json` gives its numeric ID, and `mb data-action get <id> --full --json` its definition and `status`: `ok`, `needs-setup` with the names not set, or `broken`. Test it with an admin's profile, `mb http-action test <entity_id> --params '<json>'`, or in its Test tab. An app gets only the error's code and one message; a test shows the whole failure, secrets masked: the request, the response's status and headers (a service's cost and rate-limit headers) and what the app gets, and `--json` the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call.
-10. Have the user grant read on each new folder whose viewers need it (_Who can run it_).
+10. Have the user grant read on each new subcollection whose viewers need it (_Who can run it_).
 
 ## Who can run it
 
-An app runs an action for a viewer only when the app lists it in `allowed_actions` and one of the viewer's groups can read the action's folder (the Data actions root for an action there). So before writing any action, settle the folders with the user, once for all. Propose grouping the actions by service, every action of one service in a Data actions folder named after it (all Linear actions in `linear`), and ask whether they'd rather group them another way; follow what they choose. Every reader of a folder can run all of its actions, so actions of one service that different viewers run may need folders of their own.
+An app runs an action for a viewer only when the app lists it in `allowed_actions` and one of the viewer's groups can read the action's subcollection (the Data actions root for an action there). The user settles the subcollections (_Subcollections_).
 
-An imported folder starts with its parent's grants (the Data actions root's at the top), so put the actions in a folder whose readers, or whose parent's readers, include the apps' viewers. Grants aren't in git: after the import, tell the user which groups to give read on which folder, in Data Studio: the folder's **Change permissions** (the Data actions root's for an action there), or the app's **Permissions** tab. A tenant group may get read on a Data actions folder too, though on no other collection outside the tenant namespaces. A folder that holds an HTTP action is read-only on the instance, but for its permissions.
+An imported subcollection starts with its parent's grants (the Data actions root's at the top). Grants aren't in git: after the import, tell the user which groups to give read on which subcollection, in Data Studio: the subcollection's **Change permissions** (the Data actions root's for an action there), or the app's **Permissions** tab. A tenant group may get read on a subcollection of Data actions too, though on no other collection outside the tenant namespaces. A subcollection that holds an HTTP action is read-only on the instance, but for its permissions.
 
 A check of who may do what, such as who approves a discount, belongs to the service, which gets the viewer from `{{user.*}}` placeholders or the signed identity (`sign_identity`, `references/services.md`).
 
 ## Change or remove
 
 - Edit the file, keeping its `entity_id`, and check it (steps 4 and 6). Each app that lists it generates its `src/metabase.actions.ts` again when its parameters or result change, and its code typechecks against them: fix and rebuild each (use skill discovery). The changed file and the apps' changes are one commit.
-- To delete an action, take it out of every app's `allowed_actions` and code and delete its file, in one commit; the import deletes the action. Delete an emptied folder's file and directory in the same commit.
+- To delete an action, take it out of every app's `allowed_actions` and code and delete its file, in one commit; the import deletes the action. Delete an emptied subcollection's file and folder in the same commit.
 - To change a value (`set-value --overwrite`, `rename-value`, `delete-value`) or delete a service, follow `references/values.md` (_Change a value_).
 - Never write a secret, token or password in a file: name it in the service and set its value with the user (step 5).

@@ -239,7 +239,7 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 
 ## Shared actions
 
-An action in a Data actions folder, an HTTP action or a table action, belongs to no app: an app runs one by listing it in its `data_app.yaml`, never by copying its file.
+An action in a subcollection of Data actions, an HTTP action or a table action, belongs to no app: an app runs one by listing it in its `data_app.yaml`, never by copying its file.
 
 ```yaml
 allowed_actions:
@@ -248,7 +248,7 @@ allowed_actions:
 
 - List each by its `entity_id`, from its file under `collections/data_actions/`, sorted by entity ID, as Metabase writes the list.
 - `mb data-app generate-actions <slug>` declares each listed action in `src/metabase.actions.ts` beside the app's own: `defineAction` for a table action, `defineHttpAction` for an HTTP action, with the types of its parameters and result. It refuses an entity ID that no file holds. Run it again after the list or a listed action's file changes.
-- A new HTTP action is written with its own skill (use skill discovery), and its file and folder go in the app's one commit with the list, never in a commit of their own. Set its service's values with the user before that commit.
+- A new HTTP action is written with its own skill (use skill discovery), and its file and its subcollection's file go in the app's one commit with the list, never in a commit of their own. Set its service's values with the user before that commit.
 
 ### Calling an HTTP action
 
@@ -270,8 +270,8 @@ const { pages, hasNextPage, fetchNextPage } = useActionInfiniteQuery(listProject
 
 - `useAction` calls it on demand: `execute(params)` resolves to the result fields the action declares, and sends a request id, the same while the call runs or after it failed with the same parameters, so a double click or a retry is one submission.
 - `useActionQuery` and `useActionInfiniteQuery` read an action that keeps a result (its own cache or its service's, not `cache: false`), as a page renders, every reader of the same parameters sharing one read; `refetch()` reads again.
-- `canExecute` is false when the viewer can't run the action here: the app doesn't list it, it was archived, or none of the viewer's groups reads its folder. Hide or disable the control then; the call would fail with `not-allowed`, `action-missing` or `no-access`.
-- `error.data.errorCode` names a failure: `not-allowed` (the app doesn't list it), `action-missing` (it was archived), `no-access` (the viewer can't read its folder), `invalid-parameters` with `errors` by parameter, `not-configured` (a value isn't set on the instance), `host-not-allowed` (the instance doesn't allow the host it calls), `upstream-rejected` with `upstreamStatus`, `upstream-unavailable`, `upstream-timeout`, `upstream-invalid-response`, `upstream-response-too-large` (over 2 MB), `too-many-requests`, and `not-cacheable` (a read hook's action keeps no result). A listed action that was deleted answers a plain 404, with no code.
+- `canExecute` is false when the viewer can't run the action here: the app doesn't list it, it was archived, or none of the viewer's groups reads its subcollection. Hide or disable the control then; the call would fail with `not-allowed`, `action-missing` or `no-access`.
+- `error.data.errorCode` names a failure: `not-allowed` (the app doesn't list it), `action-missing` (it was archived), `no-access` (the viewer can't read its subcollection), `invalid-parameters` with `errors` by parameter, `not-configured` (a value isn't set on the instance), `host-not-allowed` (the instance doesn't allow the host it calls), `upstream-rejected` with `upstreamStatus`, `upstream-unavailable`, `upstream-timeout`, `upstream-invalid-response`, `upstream-response-too-large` (over 2 MB), `too-many-requests`, and `not-cacheable` (a read hook's action keeps no result). A listed action that was deleted answers a plain 404, with no code.
 - The dev preview runs a listed HTTP action from its file for an admin, and answers anyone else 403 `not-allowed`: mock the results in unit tests (use skill discovery for testing an app).
 - **The dev preview calls the service for real**: it never caches, so every render and every page is a call, and each counts against the per-user limits (60 calls a minute that reach the service). Keep `useActionInfiniteQuery`'s `maxPages` small while developing, and submit an HTTP write in the preview only when the user says yes.
 

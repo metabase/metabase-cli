@@ -119,7 +119,7 @@ const refusedMock = mockDataAppActionError(requestDiscount, {
 
 - A mock checks the parameters against the action's declared types and answers the result, or what the function returns for the call's parameters, one page per cursor for `useActionInfiniteQuery`.
 - Assert the parameters a control sends and the state after the answer, and one error state per `errorCode` the UI shows.
-- `mockDataAppActionNoAccess(requestDiscount)` is the only mock that makes `canExecute` false, as for a viewer who can't read the action's folder: a call rejects with 403 `no-access`. Test the hidden or disabled control with it.
+- `mockDataAppActionNoAccess(requestDiscount)` is the only mock that makes `canExecute` false, as for a viewer who can't read the action's subcollection: a call rejects with 403 `no-access`. Test the hidden or disabled control with it.
 
 <!-- /requires -->
 
