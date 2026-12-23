@@ -23,7 +23,7 @@ Whichever way the values were entered, and however many services the work uses, 
 
 ## Change a value
 
-Change a value only when the user asks to. A rename or a delete needs a name that is stored, and refuses a name that only uses have, which isn't set.
+Change a value only when the user asks to. A rename or a delete needs a name that is stored, and refuses one that isn't set.
 
 - **A new value**: run `set-value` again with `--overwrite`, the value entered as in _Enter a value_. New origins for a secret go with `--allowed-host <origin>[,<origin>...]`, and Metabase takes them only with its value, so ask the user for it again.
 - **A new name**: `mb http-service rename-value <service> --secret <name> --to <new name>` (`--variable <name>` for a variable) keeps the value, and a secret its origins, as when a placeholder's name changes or a value was set under a misspelled name. What uses the old name sees it as not set, and `values` lists the old name, not set, while something uses it.

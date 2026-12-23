@@ -8,6 +8,6 @@ Each call reads one page, and every viewer who opens the app reads every page of
 - **Paging backwards** (`last`, `before`): test two pages and check that they don't overlap, as a service may return a `last` page in reverse.
 - **Cache every read**, so a second load within the TTL costs the service nothing.
 
-**Cost.** A GraphQL service can refuse a query for its cost, which it counts from the fields and page sizes asked for, often only once a key is sent. So size each page with the key: test the action at a page size (the skill's _Write, check, commit_), read its cost where the service reports it, which a test shows among the response headers, halve the size after a refusal, and set the parameter's `max` well below the largest page answered. Every test spends the service's quota.
+**Cost.** A GraphQL service can refuse a query for its cost, which it counts from the fields and page sizes asked for, often only once a key is sent. So set the key with the user first (the skill's _Write, check, commit_, step 5), then size each page with it: test the action at a page size, read its cost where the service reports it, which a test shows among the response headers, halve the size after a refusal, and set the parameter's `max` well below the largest page answered. Every test spends the service's quota.
 
 For the built-in Linear service, also read `references/linear.md`.

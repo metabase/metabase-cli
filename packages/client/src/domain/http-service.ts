@@ -43,7 +43,6 @@ export const HttpService = z
     action_count: z.number().int(),
     status: z.enum(["ok", "needs-setup"]),
     status_reasons: z.array(z.string()),
-    can_write: z.boolean(),
   })
   .loose();
 export type HttpService = z.infer<typeof HttpService>;

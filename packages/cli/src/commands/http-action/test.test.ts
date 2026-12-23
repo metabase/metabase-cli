@@ -207,6 +207,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  restoreStdin();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -285,9 +286,13 @@ describe("http-action test", () => {
       [jsonResponse({ entity_ids: { [ENTITY_ID]: { status: "not-found", type: "action" } } })],
     );
 
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toBe(`${NEWER_NOTICE}no action has the entity ID ${ENTITY_ID}\n`);
-    expect(result.urls).toEqual([TRANSLATE_URL]);
+    expect(result).toEqual({
+      stdout: "",
+      stderr: `${NEWER_NOTICE}no action has the entity ID ${ENTITY_ID}\n`,
+      exitCode: 1,
+      sent: [{ entity_ids: { action: [ENTITY_ID] } }],
+      urls: [TRANSLATE_URL],
+    });
   });
 
   it("tests the draft in an action file with --params-file, sending only its type and definition", async () => {
@@ -299,27 +304,71 @@ describe("http-action test", () => {
       [jsonResponse(ANSWERED_RUN)],
     );
 
-    expect(result.exitCode).toBe(0);
-    expect(result.sent).toEqual([
-      {
-        action: {
-          type: "http_action",
-          http_action: {
-            service: "912P1K0v8o8pu4tx42FtX",
-            parameters: [{ slug: "first", type: "integer" }],
-            request: {
-              method: "POST",
-              body: {
-                type: "graphql",
-                query: "query Projects($first: Int!) { projects(first: $first) { nodes { id } } }",
-                variables: { first: "{{params.first}}" },
+    expect(result).toEqual({
+      stdout: ANSWERED_SUMMARY,
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      urls: [TEST_URL],
+      sent: [
+        {
+          action: {
+            type: "http_action",
+            http_action: {
+              service: "912P1K0v8o8pu4tx42FtX",
+              parameters: [{ slug: "first", type: "integer" }],
+              request: {
+                method: "POST",
+                body: {
+                  type: "graphql",
+                  query:
+                    "query Projects($first: Int!) { projects(first: $first) { nodes { id } } }",
+                  variables: { first: "{{params.first}}" },
+                },
               },
             },
           },
+          parameters: { first: 1, states: ["started", "planned"] },
         },
-        parameters: { first: 1, states: ["started", "planned"] },
-      },
-    ]);
+      ],
+    });
+  });
+
+  it("reads the parameter values from stdin with --params-file -", async () => {
+    pipeIntoStdin('{"first": 3}');
+
+    const result = await run(["132", "--params-file", "-"], [jsonResponse(ANSWERED_RUN)]);
+
+    expect(result).toEqual({
+      stdout: ANSWERED_SUMMARY,
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      sent: [{ action_id: 132, parameters: { first: 3 } }],
+      urls: [TEST_URL],
+    });
+  });
+
+  it("cuts a result value longer than 80 characters in the summary, and keeps it whole in the JSON", async () => {
+    const title = "A project whose name runs on ".repeat(4);
+    const longRun = { ...ANSWERED_RUN, result: { title } };
+
+    const text = await run(["132"], [jsonResponse(longRun)]);
+    const json = await run(["132"], [jsonResponse(longRun)], "json");
+
+    expect(text.stdout).toBe(
+      [
+        "Request: POST https://api.linear.app/graphql",
+        "Status: 200",
+        "Response headers:",
+        "  content-type: application/json",
+        "  x-complexity: 12",
+        "  via: a, b",
+        "Result:",
+        `  title: ${JSON.stringify(title).slice(0, 80)}...`,
+        "--json prints the request and response bodies and the whole result.",
+        "",
+      ].join("\n"),
+    );
+    expect(parseJson(json.stdout, z.unknown(), { source: "stdout" })).toEqual(longRun);
   });
 
   it("prints the whole run in the JSON format", async () => {
@@ -353,16 +402,19 @@ describe("http-action test", () => {
   it("says no response arrived for a request that never reached the service", async () => {
     const result = await run(["132"], [jsonResponse(UNSENT_RUN)]);
 
-    expect(result.stdout).toBe(
-      [
+    expect(result).toEqual({
+      stdout: [
         "Request: GET http://10.0.0.5/health",
         "Status: no response arrived",
         "Error: host-not-allowed: The host may not be reached.",
         "--json prints the request and response bodies and the whole result.",
         "",
       ].join("\n"),
-    );
-    expect(result.exitCode).toBe(1);
+      stderr: `${NEWER_NOTICE}HTTP action test failed with host-not-allowed\n`,
+      exitCode: 1,
+      sent: [{ action_id: 132 }],
+      urls: [TEST_URL],
+    });
   });
 
   it.each([
@@ -377,16 +429,10 @@ describe("http-action test", () => {
   ])("refuses %j before calling the server", async (args, message) => {
     const result = await run(args);
 
-    expect(result.stderr).toBe(`${message}\n`);
-    expect(result.exitCode).toBe(2);
-    expect(result.urls).toEqual([]);
+    expect(result).toEqual({ stdout: "", stderr: `${message}\n`, exitCode: 2, sent: [], urls: [] });
   });
 
   describe("with the API key on stdin", () => {
-    afterEach(() => {
-      restoreStdin();
-    });
-
     it.each([
       [["132", "--params-file", "-"], "--params-file"],
       [["132", "--params-file", "/dev/stdin"], "--params-file"],
@@ -412,16 +458,18 @@ describe("http-action test", () => {
 
     const result = await run(["--file", draft]);
 
-    expect(result.stderr).toBe(
-      [
+    expect(result).toEqual({
+      stdout: "",
+      stderr: [
         `${draft}: value did not match expected schema`,
         '  /type: Invalid input: expected "http_action"',
         "(rerun with MB_VERBOSE=1 for details)",
         "",
       ].join("\n"),
-    );
-    expect(result.exitCode).toBe(1);
-    expect(result.urls).toEqual([]);
+      exitCode: 1,
+      sent: [],
+      urls: [],
+    });
   });
 
   describe("over --max-bytes", () => {

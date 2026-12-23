@@ -1,5 +1,3 @@
-import { Readable } from "node:stream";
-
 import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -18,6 +16,7 @@ import {
   setupTempConfigHome,
   type TempConfigHome,
 } from "../../core/auth/temp-config-home";
+import { attachTerminalToStdin, pipeIntoStdin, restoreStdin } from "../../runtime/stdin-mock";
 
 const hoisted = vi.hoisted(() => ({
   store: new Map<string, string>(),
@@ -72,7 +71,6 @@ const LINEAR = {
     "These secrets aren't set: linear_api_key.",
     "Sending the user's identity requires the JWT SSO secret, which isn't set.",
   ],
-  can_write: false,
 };
 
 // A custom service that lists no details of the secrets and variables its actions use.
@@ -117,38 +115,11 @@ const SET_VARIABLE = {
 const NOT_SET_SECRET = { name: "linear_api_key", set: false };
 const NOT_SET_VARIABLE = { name: "linear_api_url", set: false };
 
-interface MockStdin {
-  isTTY: boolean;
-  pause: () => void;
-  unref: () => void;
-  [Symbol.asyncIterator]: () => AsyncIterator<string>;
-}
+// Puts what the command's stdin holds in place, before the command runs.
+type StdinSetup = () => void;
 
-const noop = (): void => {};
-
-function piped(content: string): MockStdin {
-  return {
-    isTTY: false,
-    pause: noop,
-    unref: noop,
-    [Symbol.asyncIterator]() {
-      return Readable.from([content])[Symbol.asyncIterator]();
-    },
-  };
-}
-
-function terminal(): MockStdin {
-  return { ...piped(""), isTTY: true };
-}
-
-const originalStdin = process.stdin;
-
-function setStdin(replacement: MockStdin | NodeJS.ReadStream): void {
-  Object.defineProperty(process, "stdin", {
-    value: replacement,
-    configurable: true,
-    writable: true,
-  });
+function piped(content: string): StdinSetup {
+  return () => pipeIntoStdin(content);
 }
 
 function noContent(): Response {
@@ -164,7 +135,7 @@ interface CliRun {
 }
 
 interface RunOptions {
-  stdin?: MockStdin;
+  stdin?: StdinSetup;
   format?: "text" | "json";
 }
 
@@ -187,7 +158,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  setStdin(originalStdin);
+  restoreStdin();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -204,7 +175,7 @@ async function run(
 ): Promise<CliRun> {
   const capture = captureFetch(script);
   vi.stubGlobal("fetch", capture.fetch);
-  setStdin(stdin);
+  stdin();
   let stdout = "";
   let stderr = "";
   vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
@@ -241,36 +212,44 @@ describe("http-service list", () => {
   it("lists each service with whether Metabase ships it, its status, why it needs setup and how many actions call it", async () => {
     const result = await run("list", "", [jsonResponse([CRM, LINEAR])], { format: "json" });
 
-    expect(parseJson(result.stdout, HttpServiceListEnvelope, { source: "stdout" })).toEqual({
-      data: [
-        {
-          id: 4,
-          entity_id: CRM_ID,
-          name: "CRM",
-          description: null,
-          builtin: null,
-          status: "ok",
-          status_reasons: [],
-          action_count: 0,
-        },
-        {
-          id: 3,
-          entity_id: LINEAR_ID,
-          name: "Linear",
-          description: "Linear's GraphQL API, called with a personal API key",
-          builtin: "linear",
-          status: "needs-setup",
-          status_reasons: LINEAR.status_reasons,
-          action_count: 2,
-        },
-      ],
-      returned: 2,
-      offset: 0,
-      total: 2,
-      has_more: false,
-      next_offset: null,
+    expect({
+      ...result,
+      stdout: parseJson(result.stdout, HttpServiceListEnvelope, { source: "stdout" }),
+    }).toEqual({
+      stdout: {
+        data: [
+          {
+            id: 4,
+            entity_id: CRM_ID,
+            name: "CRM",
+            description: null,
+            builtin: null,
+            status: "ok",
+            status_reasons: [],
+            action_count: 0,
+          },
+          {
+            id: 3,
+            entity_id: LINEAR_ID,
+            name: "Linear",
+            description: "Linear's GraphQL API, called with a personal API key",
+            builtin: "linear",
+            status: "needs-setup",
+            status_reasons: LINEAR.status_reasons,
+            action_count: 2,
+          },
+        ],
+        returned: 2,
+        offset: 0,
+        total: 2,
+        has_more: false,
+        next_offset: null,
+      },
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [`GET ${SERVICES_URL}`],
+      sent: [],
     });
-    expect(result.requests).toEqual([`GET ${SERVICES_URL}`]);
   });
 
   it("prints whether Metabase ships each service, and why one needs setup after its status, in the text format", async () => {
@@ -317,59 +296,66 @@ describe("http-service values", () => {
       { format: "json" },
     );
 
-    expect(parseJson(result.stdout, HttpServiceValueListEnvelope, { source: "stdout" })).toEqual({
-      data: [
-        {
-          kind: "secret",
-          name: "linear_admin_key",
-          set: true,
-          allowed_hosts: ["https://admin.linear.app"],
-          default: null,
-          url: `${PAGES_URL}/secrets/12`,
-        },
-        {
-          kind: "secret",
-          name: "Linear_Api_Key",
-          set: false,
-          allowed_hosts: [],
-          default: null,
-          url: `${PAGES_URL}/secrets/new?name=Linear_Api_Key`,
-        },
-        {
-          kind: "secret",
-          name: "linear_api_key",
-          set: false,
-          allowed_hosts: ["https://api.linear.app"],
-          default: null,
-          url: `${PAGES_URL}/secrets/new?name=linear_api_key`,
-        },
-        {
-          kind: "variable",
-          name: "linear_api_url",
-          set: true,
-          allowed_hosts: null,
-          default: "https://api.linear.app",
-          url: `${PAGES_URL}/variables/21`,
-        },
-        {
-          kind: "variable",
-          name: "linear_team",
-          set: false,
-          allowed_hosts: null,
-          default: null,
-          url: `${PAGES_URL}/variables/new?name=linear_team`,
-        },
-      ],
-      returned: 5,
-      offset: 0,
-      total: 5,
-      has_more: false,
-      next_offset: null,
-      status: "needs-setup",
-      status_reasons: LINEAR.status_reasons,
+    expect({
+      ...result,
+      stdout: parseJson(result.stdout, HttpServiceValueListEnvelope, { source: "stdout" }),
+    }).toEqual({
+      stdout: {
+        data: [
+          {
+            kind: "secret",
+            name: "linear_admin_key",
+            set: true,
+            allowed_hosts: ["https://admin.linear.app"],
+            default: null,
+            url: `${PAGES_URL}/secrets/12`,
+          },
+          {
+            kind: "secret",
+            name: "Linear_Api_Key",
+            set: false,
+            allowed_hosts: [],
+            default: null,
+            url: `${PAGES_URL}/secrets/new?name=Linear_Api_Key`,
+          },
+          {
+            kind: "secret",
+            name: "linear_api_key",
+            set: false,
+            allowed_hosts: ["https://api.linear.app"],
+            default: null,
+            url: `${PAGES_URL}/secrets/new?name=linear_api_key`,
+          },
+          {
+            kind: "variable",
+            name: "linear_api_url",
+            set: true,
+            allowed_hosts: null,
+            default: "https://api.linear.app",
+            url: `${PAGES_URL}/variables/21`,
+          },
+          {
+            kind: "variable",
+            name: "linear_team",
+            set: false,
+            allowed_hosts: null,
+            default: null,
+            url: `${PAGES_URL}/variables/new?name=linear_team`,
+          },
+        ],
+        returned: 5,
+        offset: 0,
+        total: 5,
+        has_more: false,
+        next_offset: null,
+        status: "needs-setup",
+        status_reasons: LINEAR.status_reasons,
+      },
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: LINEAR_VALUE_REQUESTS,
+      sent: [],
     });
-    expect(result.stderr).toBe(NEWER_NOTICE);
-    expect(result.requests).toEqual(LINEAR_VALUE_REQUESTS);
   });
 
   it("prints a table of the values, then why the service needs setup, in the text format", async () => {
@@ -399,12 +385,17 @@ describe("http-service values", () => {
       jsonResponse([]),
     ]);
 
-    expect(result.stdout).toBe("(no results)\nCRM is set up on this instance.\n");
-    expect(result.requests).toEqual([
-      `GET ${SERVICES_URL}`,
-      `GET ${SERVICES_URL}/4/secret`,
-      `GET ${SERVICES_URL}/4/variable`,
-    ]);
+    expect(result).toEqual({
+      stdout: "(no results)\nCRM is set up on this instance.\n",
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/4/secret`,
+        `GET ${SERVICES_URL}/4/variable`,
+      ],
+      sent: [],
+    });
   });
 });
 
@@ -482,15 +473,26 @@ describe("http-service set-value", () => {
       { stdin: piped("lin_api_x\n"), format: "json" },
     );
 
-    expect(printed(result.stdout)).toEqual({
-      kind: "secret",
-      name: "linear_api_key",
-      set: true,
-      allowed_hosts: ["https://api.linear.app"],
-      default: null,
-      url: `${PAGES_URL}/secrets/11`,
+    expect({ ...result, stdout: printed(result.stdout) }).toEqual({
+      stdout: {
+        kind: "secret",
+        name: "linear_api_key",
+        set: true,
+        allowed_hosts: ["https://api.linear.app"],
+        default: null,
+        url: `${PAGES_URL}/secrets/11`,
+      },
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/3/secret`,
+        `POST ${SERVICES_URL}/3/secret`,
+      ],
+      sent: [
+        { name: "linear_api_key", value: "lin_api_x", allowed_hosts: ["https://api.linear.app"] },
+      ],
     });
-    expect(result.stdout).not.toContain("lin_api_x");
   });
 
   it.each([
@@ -510,8 +512,18 @@ describe("http-service set-value", () => {
       { stdin: piped("lin_api_y") },
     );
 
-    expect(result.requests.at(-1)).toBe(`PUT ${SERVICES_URL}/3/secret/11`);
-    expect(result.sent).toEqual([{ value: "lin_api_y", allowed_hosts: origins }]);
+    expect(result).toEqual({
+      stdout:
+        "Set the secret linear_api_key of Linear, sent only to https://linear.internal.example.com.\n",
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/3/secret`,
+        `PUT ${SERVICES_URL}/3/secret/11`,
+      ],
+      sent: [{ value: "lin_api_y", allowed_hosts: origins }],
+    });
   });
 
   it("asks for --allowed-host when neither the secret nor its service has origins, and sends nothing", async () => {
@@ -549,15 +561,17 @@ describe("http-service set-value", () => {
       { stdin: piped("crm_x\r\n") },
     );
 
-    expect(result.requests).toEqual([
-      `GET ${SERVICES_URL}`,
-      `GET ${SERVICES_URL}/4/secret`,
-      `POST ${SERVICES_URL}/4/secret`,
-    ]);
-    expect(result.sent).toEqual([
-      { name: "crm_api_token", value: "crm_x", allowed_hosts: ["https://crm.example.com"] },
-    ]);
-    expect(result.exitCode).toBe(0);
+    expect(result).toEqual({
+      stdout: "Set the secret crm_api_token of CRM, sent only to https://crm.example.com.\n",
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/4/secret`,
+        `POST ${SERVICES_URL}/4/secret`,
+      ],
+      sent: [{ name: "crm_api_token", value: "crm_x", allowed_hosts: ["https://crm.example.com"] }],
+    });
   });
 
   it.each([
@@ -622,13 +636,22 @@ describe("http-service set-value", () => {
       "set-value",
       "Linear --secret linear_api_key --from-env LINEAR_SERVICE_TOKEN",
       [jsonResponse([LINEAR]), jsonResponse([NOT_SET_SECRET]), jsonResponse(SET_SECRET)],
-      { stdin: terminal() },
+      { stdin: attachTerminalToStdin },
     );
 
-    expect(result.sent).toEqual([
-      { name: "linear_api_key", value: "lin_api_env", allowed_hosts: ["https://api.linear.app"] },
-    ]);
-    expect(result.exitCode).toBe(0);
+    expect(result).toEqual({
+      stdout: "Set the secret linear_api_key of Linear, sent only to https://api.linear.app.\n",
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/3/secret`,
+        `POST ${SERVICES_URL}/3/secret`,
+      ],
+      sent: [
+        { name: "linear_api_key", value: "lin_api_env", allowed_hosts: ["https://api.linear.app"] },
+      ],
+    });
   });
 
   it.each([
@@ -664,8 +687,17 @@ describe("http-service set-value", () => {
       { stdin: piped("https://linear.example.org\n") },
     );
 
-    expect(result.requests.at(-1)).toBe(`PUT ${SERVICES_URL}/3/variable/21`);
-    expect(result.sent).toEqual([{ value: "https://linear.example.org" }]);
+    expect(result).toEqual({
+      stdout: "Set the variable linear_api_url of Linear.\n",
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/3/variable`,
+        `PUT ${SERVICES_URL}/3/variable/21`,
+      ],
+      sent: [{ value: "https://linear.example.org" }],
+    });
   });
 });
 
@@ -707,22 +739,30 @@ describe("http-service rename-value", () => {
       { format: "json" },
     );
 
-    expect(printed(result.stdout)).toEqual({
-      kind: "variable",
-      name: "linear_api_url",
-      set: true,
-      allowed_hosts: null,
-      default: "https://api.linear.app",
-      url: `${PAGES_URL}/variables/21`,
+    expect({ ...result, stdout: printed(result.stdout) }).toEqual({
+      stdout: {
+        kind: "variable",
+        name: "linear_api_url",
+        set: true,
+        allowed_hosts: null,
+        default: "https://api.linear.app",
+        url: `${PAGES_URL}/variables/21`,
+      },
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/3/variable`,
+        `PUT ${SERVICES_URL}/3/variable/21`,
+      ],
+      sent: [{ name: "linear_api_url" }],
     });
-    expect(result.sent).toEqual([{ name: "linear_api_url" }]);
-    expect(result.stdout).not.toContain("https://linear.example.com");
   });
 
   it.each([
     [
       "linear_api_key",
-      "nothing stores the secret linear_api_key of Linear: only uses name it, so it isn't set, and mb http-service set-value sets it",
+      "the secret linear_api_key of Linear isn't set, so nothing stores it yet: mb http-service set-value sets it",
     ],
     [
       "linear_kye",
@@ -773,8 +813,17 @@ describe("http-service delete-value", () => {
       { format: "json" },
     );
 
-    expect(printed(result.stdout)).toEqual({ id: 21, deleted: true, aborted: false });
-    expect(result.requests.at(-1)).toBe(`DELETE ${SERVICES_URL}/3/variable/21`);
+    expect({ ...result, stdout: printed(result.stdout) }).toEqual({
+      stdout: { id: 21, deleted: true, aborted: false },
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/3/variable`,
+        `DELETE ${SERVICES_URL}/3/variable/21`,
+      ],
+      sent: [],
+    });
   });
 
   it("refuses without --yes off a terminal, naming what it would delete, and deletes nothing", async () => {
@@ -792,16 +841,19 @@ describe("http-service delete-value", () => {
     });
   });
 
-  it("refuses a name that only uses have, with no stored variable to delete", async () => {
+  it("refuses a name nothing stores, with no stored variable to delete", async () => {
     const result = await run("delete-value", "Linear --variable linear_api_url --yes", [
       jsonResponse([LINEAR]),
       jsonResponse([{ name: "linear_api_url", set: false }]),
     ]);
 
-    expect(result.stderr).toBe(
-      `${NEWER_NOTICE}nothing stores the variable linear_api_url of Linear: only uses name it, so it isn't set, and mb http-service set-value sets it\n`,
-    );
-    expect(result.exitCode).toBe(2);
+    expect(result).toEqual({
+      stdout: "",
+      stderr: `${NEWER_NOTICE}the variable linear_api_url of Linear isn't set, so nothing stores it yet: mb http-service set-value sets it\n`,
+      exitCode: 2,
+      requests: [`GET ${SERVICES_URL}`, `GET ${SERVICES_URL}/3/variable`],
+      sent: [],
+    });
   });
 });
 
@@ -809,7 +861,7 @@ interface Refusal {
   command: keyof typeof COMMANDS;
   args: string;
   message: string;
-  stdin?: MockStdin;
+  stdin?: StdinSetup;
   env?: [name: string, value: string | undefined];
 }
 
@@ -829,7 +881,7 @@ const REFUSALS: Refusal[] = [
   {
     command: "set-value",
     args: "Linear --secret linear_api_key",
-    stdin: terminal(),
+    stdin: attachTerminalToStdin,
     message: `stdin is a terminal; ${VALUE_ON_STDIN}`,
   },
   {

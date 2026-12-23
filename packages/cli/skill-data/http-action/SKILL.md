@@ -90,9 +90,9 @@ When neither a built-in nor a file under `services/` is for the backend, write `
 A service, new or changed, is its own commit, imported before the app's one commit that needs it, so its values are set first; it never breaks its actions:
 
 - List them first: `grep -rl <service entity_id> collections/data_actions --include='*.yaml'`.
-- An import refuses a change that breaks an action of the service, naming each (a cache turned on while a write uses it). No check sees another host, API version or auth scheme, other response handling or a lower timeout: test each action after the import (`mb http-action test <entity_id>`).
+- An import takes a change that breaks the service's actions without a word. After it, check each action's `status` (`mb data-action get <id> --full --json`) and test each (`mb http-action test <entity_id>`).
 - A breaking change is a new service: one commit adds it; the next moves the actions to it and deletes the old service's file.
-- After the import, set its new values with the user (step 6 of _Write, check, commit_).
+- After the import, set its new values with the user (step 5 of _Write, check, commit_).
 
 ## The action
 
@@ -199,7 +199,7 @@ response:
 ## What the checks refuse
 
 - `mb serialization lint --folder .` checks each file's keys and types, and that each entity ID it names exists: a key an HTTP action can't have, a missing `http_action`, or a folder that isn't there. It reads the `http_action` map as any JSON.
-- `mb serialization normalize --folder collections/data_actions` gives each file as Metabase writes it: write that back, or the next export changes it.
+- `mb serialization normalize --folder collections/data_actions` rewrites each file as Metabase writes it, so the next export changes nothing.
 - `mb http-action test --file <file> --params '<json>'` checks the `http_action` map as an import does, against the service on the instance, and calls it.
 - An import refuses what the test refuses, with the message `The HTTP action "<name>" is invalid: <path>: <message>; ...`. Every message: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
 
@@ -212,9 +212,9 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 1. Look under `collections/data_actions/` for an action that already makes the call, and list it instead. Pick its service: a built-in, a file under `services/`, or a new one, imported first on its own (_Change a service_).
 2. Ask how to group the actions (_Who can run it_). Mint the IDs with `mb nano-id`, and write a new folder's file (_The file_).
 3. Write each new or changed action's file, and list it in each app that runs it, in its `data_app.yaml` `allowed_actions` (use skill discovery).
-4. Run `mb serialization lint --folder .` until it reports nothing for the files, then `mb serialization normalize --folder collections/data_actions` and write back what it changes.
-5. Run `mb http-action test --file collections/data_actions/<folder>/<file>.yaml --params '<json>'` for each new or changed action: it checks the definition against the service on the instance, and calls the service with this instance's values, so a write writes. Test a write only when the user agrees, with values they chose.
-6. **Set the values with the user** before the commit: ask how they want to enter each secret and variable that isn't set, then check that every one is set before going on, as `references/values.md` says (_Enter a value_, _Check before going on_). Each other instance gets its values the same way, after its import.
+4. Run `mb serialization lint --folder .` until it reports nothing for the files, then `mb serialization normalize --folder collections/data_actions`, which rewrites them as Metabase writes them.
+5. **Set the values with the user** before testing: ask how they want to enter each secret and variable that isn't set, then check that every one is set before going on, as `references/values.md` says (_Enter a value_, _Check before going on_). Each other instance gets its values the same way, after its import.
+6. Run `mb http-action test --file collections/data_actions/<folder>/<file>.yaml --params '<json>'` for each new or changed action: it checks the definition against the service on the instance, and calls the service with this instance's values, so a write writes. Test a write only when the user agrees, with values they chose.
 7. `mb git-sync is-dirty --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
 8. **An action goes in one commit with the app that lists it**, never in a commit of its own before the app: the app's one commit holds the action files, their folders' files and the app (use skill discovery to release the app). Commit to the branch the instance syncs, push, and run `mb git-sync import`. A refused file fails the import: fix it, commit, push, import again. Then `is-dirty` reports nothing; if it lists files you wrote, Metabase writes them otherwise: export them and pull, or the next import refuses.
 9. Check it: `mb eid --model action <entity_id> --json` gives its numeric ID, and `mb data-action get <id> --full --json` its definition and `status`: `ok`, `needs-setup` with the names not set, or `broken`. Test it with an admin's profile, `mb http-action test <entity_id> --params '<json>'`, or in its Test tab. An app gets only the error's code and one message; a test shows the whole failure, secrets masked: the request, the response's status and headers (a service's cost and rate-limit headers) and what the app gets, and `--json` the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call.
@@ -224,13 +224,13 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 
 An app runs an action for a viewer only when the app lists it in `allowed_actions` and one of the viewer's groups can read the action's folder (the Data actions root for an action there). So before writing any action, ask the user how to group the actions, once for all, naming the groups that will run them: actions the same viewers run go in one folder.
 
-An imported folder starts with its parent's grants (the Data actions root's at the top), so put the actions in a folder whose readers, or whose parent's readers, include the apps' viewers. Grants aren't in git: after the import, tell the user which groups to give read on which folder, in Admin > Permissions > Collections > Data actions. A tenant group may get read on a Data actions folder too, though on no other collection outside the tenant namespaces. A folder that holds an HTTP action is read-only on the instance, but for its permissions.
+An imported folder starts with its parent's grants (the Data actions root's at the top), so put the actions in a folder whose readers, or whose parent's readers, include the apps' viewers. Grants aren't in git: after the import, tell the user which groups to give read on which folder, in Data Studio: the folder's **Change permissions** (the Data actions root's for an action there), or the app's **Permissions** tab. A tenant group may get read on a Data actions folder too, though on no other collection outside the tenant namespaces. A folder that holds an HTTP action is read-only on the instance, but for its permissions.
 
 A check of who may do what, such as who approves a discount, belongs to the service, which gets the viewer from `{{user.*}}` placeholders or the signed identity (`sign_identity`, `references/services.md`).
 
 ## Change or remove
 
-- Edit the file, keeping its `entity_id`, and check it (steps 4 and 5). Each app that lists it generates its `src/metabase.actions.ts` again when its parameters or result change, and its code typechecks against them: fix and rebuild each (use skill discovery). The changed file and the apps' changes are one commit.
+- Edit the file, keeping its `entity_id`, and check it (steps 4 and 6). Each app that lists it generates its `src/metabase.actions.ts` again when its parameters or result change, and its code typechecks against them: fix and rebuild each (use skill discovery). The changed file and the apps' changes are one commit.
 - To delete an action, take it out of every app's `allowed_actions` and code and delete its file, in one commit; the import deletes the action. Delete an emptied folder's file and directory in the same commit.
 - To change a value (`set-value --overwrite`, `rename-value`, `delete-value`) or delete a service, follow `references/values.md` (_Change a value_).
-- Never write a secret, token or password in a file: name it in the service and set its value with the user (step 6).
+- Never write a secret, token or password in a file: name it in the service and set its value with the user (step 5).

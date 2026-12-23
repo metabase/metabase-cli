@@ -1,6 +1,6 @@
 ---
 name: data-app-actions
-description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row, its `defineAction` export in `src/metabase.actions.ts` and its file in the app's collection, which `mb data-app generate-actions` writes one from the other, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with inputs typed from each parameter, the server's error shown as it comes, and every affected query refreshed. Also shared HTTP and table actions an app lists in `data_app.yaml`. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app", "use an HTTP action in the app". Reads are `data-app-data`; tests are `data-app-testing`.
+description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row, its `defineAction` export in `src/metabase.actions.ts` and its file in the app's collection, which `mb data-app generate-actions` writes one from the other, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with typed inputs, the server's error shown as it comes, and every affected query refreshed. Also shared HTTP and table actions an app lists in `data_app.yaml`, and HTTP read hooks. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app", "use an HTTP action in the app". For the app's questions or its tests, use skill discovery.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataApps]
 ---
@@ -34,7 +34,7 @@ The dev preview runs the action without saving it; Metabase runs it once the app
 
 <!-- requires: dataAppGeneratedTypeScript, serializationLint -->
 
-A data app writes through **table actions**: an insert, update or delete of one row of a table, by its primary key. An action is a YAML file in the app's collection folder, beside its questions, and the app runs only the actions of its own collection; the app's TypeScript is generated from their files.
+A data app writes through **table actions**: an insert, update or delete of one row of a table, by its primary key. An action is a YAML file in the app's collection folder, beside its questions, and the app runs only its own collection's actions and the shared actions its `data_app.yaml` lists; the app's TypeScript is generated from their files.
 
 - The table needs exactly one primary key, and its database needs data actions turned on (_Data actions on the database_): settle both before writing the file. Show the user the table and kind and add the action once they agree; a request that already names the write ("let me add a note") is that agreement.
 - There are no query actions and no SQL: a write a table action can't do (a computed value, several rows, a row matched by another column) is out of reach for the app — say so. Never copy an action from a data actions collection: an app lists a shared action instead (_Shared actions_).
@@ -269,10 +269,11 @@ const { pages, hasNextPage, fetchNextPage } = useActionInfiniteQuery(listProject
 ```
 
 - `useAction` calls it on demand: `execute(params)` resolves to the result fields the action declares, and sends a request id, the same while the call runs or after it failed with the same parameters, so a double click or a retry is one submission.
-- `useActionQuery` and `useActionInfiniteQuery` read an action whose service keeps a result, as a page renders, every reader of the same parameters sharing one read; `refetch()` reads again.
+- `useActionQuery` and `useActionInfiniteQuery` read an action that keeps a result (its own cache or its service's, not `cache: false`), as a page renders, every reader of the same parameters sharing one read; `refetch()` reads again.
 - `canExecute` is false when the viewer can't run the action here: the app doesn't list it, it was archived, or none of the viewer's groups reads its folder. Hide or disable the control then; the call would fail with `not-allowed`, `action-missing` or `no-access`.
-- `error.data.errorCode` names a failure: `not-allowed` (the app doesn't list it), `action-missing` (it was archived), `no-access` (the viewer can't read its folder), `invalid-parameters` with `errors` by parameter, `not-configured` (a value isn't set on the instance), `upstream-rejected` with `upstreamStatus`, `upstream-unavailable`, `upstream-timeout`, `too-many-requests`, and `not-cacheable` (a read hook's action keeps no result).
-- The dev preview runs a listed HTTP action from its file for an admin, and none for anyone else, whose calls return no result: mock the results in unit tests (use skill discovery for testing an app).
+- `error.data.errorCode` names a failure: `not-allowed` (the app doesn't list it), `action-missing` (it was archived), `no-access` (the viewer can't read its folder), `invalid-parameters` with `errors` by parameter, `not-configured` (a value isn't set on the instance), `host-not-allowed` (the instance doesn't allow the host it calls), `upstream-rejected` with `upstreamStatus`, `upstream-unavailable`, `upstream-timeout`, `upstream-invalid-response`, `upstream-response-too-large` (over 2 MB), `too-many-requests`, and `not-cacheable` (a read hook's action keeps no result). A listed action that was deleted answers a plain 404, with no code.
+- The dev preview runs a listed HTTP action from its file for an admin, and answers anyone else 403 `not-allowed`: mock the results in unit tests (use skill discovery for testing an app).
+- **The dev preview calls the service for real**: it never caches, so every render and every page is a call, and each counts against the per-user limits (60 calls a minute that reach the service). Keep `useActionInfiniteQuery`'s `maxPages` small while developing, and submit an HTTP write in the preview only when the user says yes.
 
 <!-- /requires -->
 

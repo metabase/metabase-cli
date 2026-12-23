@@ -8,6 +8,7 @@ import { z } from "zod";
 import { CardQueryResult } from "@metabase/client/domain/card";
 import { DataApp } from "@metabase/client/domain/data-app";
 import { DatabaseWithSettings } from "@metabase/client/domain/database";
+import { HttpService } from "@metabase/client/domain/http-service";
 import { CurrentUser } from "@metabase/client/domain/user";
 import {
   errorMessage,
@@ -197,6 +198,7 @@ async function main(): Promise<void> {
   const seeded = await seedContent(client, adminPersonalCollectionId, {
     libraryEnabled: libraryReady(server),
     dataAppImportable: canImportDataApp(server),
+    httpServicesExpected: createServerProfile(server).features.dataAppHttpActions,
   });
   if (dataTestsNeedWritableConnection(server)) {
     await separateWarehouseLogins(client, seeded.warehouseDbId);
@@ -656,12 +658,13 @@ async function enableTransforms(client: Transport): Promise<void> {
 interface SeedOptions {
   libraryEnabled: boolean;
   dataAppImportable: boolean;
+  httpServicesExpected: boolean;
 }
 
 async function seedContent(
   client: Transport,
   adminPersonalCollectionId: number,
-  { libraryEnabled, dataAppImportable }: SeedOptions,
+  { libraryEnabled, dataAppImportable, httpServicesExpected }: SeedOptions,
 ): Promise<SeededIds> {
   const warehouseDbId = await createEntityId(client, "/api/database", {
     name: WAREHOUSE_DB_NAME,
@@ -725,6 +728,7 @@ async function seedContent(
 
   const libraryDataCollectionId = libraryEnabled ? await ensureLibraryDataCollection(client) : null;
   const dataAppSlug = dataAppImportable ? await importDataApp(client) : null;
+  const linearServiceId = httpServicesExpected ? await findLinearServiceId(client) : null;
 
   return {
     warehouseDbId,
@@ -737,7 +741,36 @@ async function seedContent(
     libraryDataCollectionId,
     adminPersonalCollectionId,
     dataAppSlug,
+    linearServiceId,
   };
+}
+
+const HTTP_SERVICES_PATH = "/api/ee/http-service";
+
+const LINEAR_BUILTIN = "linear";
+
+const ROUTE_MISSING_STATUS = 404;
+
+// Metabase writes its built-in services at startup. A build whose version and license promise HTTP
+// services but which predates them answers the route with 404, and its HTTP service lanes skip.
+async function findLinearServiceId(client: Transport): Promise<number | null> {
+  let services: HttpService[];
+  try {
+    services = await client.requestParsed(z.array(HttpService), HTTP_SERVICES_PATH);
+  } catch (error) {
+    if (error instanceof HttpError && error.status === ROUTE_MISSING_STATUS) {
+      process.stderr.write(
+        `bootstrap: seeding no HTTP service: ${HTTP_SERVICES_PATH} answers 404\n`,
+      );
+      return null;
+    }
+    throw error;
+  }
+  const linear = services.find((service) => service.builtin === LINEAR_BUILTIN);
+  if (linear === undefined) {
+    throw new Error(`bootstrap: ${HTTP_SERVICES_PATH} lists no built-in Linear service`);
+  }
+  return linear.id;
 }
 
 // A data app comes into being only by an import, which needs the `serialization` license as well as

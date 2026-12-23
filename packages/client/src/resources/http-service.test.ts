@@ -50,7 +50,6 @@ const LINEAR = {
   action_count: 2,
   status: "needs-setup",
   status_reasons: ["These secrets aren't set: linear_api_key."],
-  can_write: false,
 };
 
 const STORED = {

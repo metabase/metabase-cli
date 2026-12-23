@@ -170,16 +170,26 @@ const DataAppAllowedActions = z
 
 const SerializedAction = z.object({ entity_id: z.string() }).loose();
 
+const ListedActionHead = z.object({ name: z.string(), type: z.string() }).loose();
+
+const DeclaredActionType = z.enum(["implicit", "http_action"]);
+
+/** A listed action's file, with the `type` that picks the schema the rest of it is read by. */
+export interface ListedActionFile extends ParsedEntityFile<Record<string, unknown>> {
+  type: z.infer<typeof DeclaredActionType>;
+}
+
 /**
  * The files of the shared actions the app's `data_app.yaml` lists in `allowed_actions`, in its
  * order, from `root`'s `collections/data_actions/`. Refuses a listed entity ID that no file there
- * holds, which an import would refuse too.
+ * holds, which an import would refuse too, and an action of a type the app can't declare.
  */
 export async function readDataAppListedActions(
   root: string,
   slug: string,
-): Promise<ParsedEntityFile<Record<string, unknown>>[]> {
-  const path = join(root, dataAppDir(slug), DATA_APP_MANIFEST_FILE);
+): Promise<ListedActionFile[]> {
+  const manifest = join(dataAppDir(slug), DATA_APP_MANIFEST_FILE);
+  const path = join(root, manifest);
   const listed = parseYaml(await readDataAppManifestText(path), DataAppAllowedActions, {
     source: path,
   }).allowed_actions;
@@ -194,10 +204,17 @@ export async function readDataAppListedActions(
     const found = byEntityId.get(action_id);
     if (found === undefined) {
       throw new ConfigError(
-        `${join(dataAppDir(slug), DATA_APP_MANIFEST_FILE)} lists the action ${action_id}, which no file under ${DATA_ACTIONS_DIR}/ holds`,
+        `${manifest} lists the action ${action_id}, which no file under ${DATA_ACTIONS_DIR}/ holds`,
       );
     }
-    return found;
+    const { name, type } = parseEntity(found.entity, ListedActionHead, found.file);
+    const declared = DeclaredActionType.safeParse(type);
+    if (!declared.success) {
+      throw new ConfigError(
+        `${manifest} lists the ${type} action ${name} (${found.file}): only implicit and HTTP actions are declared`,
+      );
+    }
+    return { file: found.file, entity: found.entity, type: declared.data };
   });
 }
 

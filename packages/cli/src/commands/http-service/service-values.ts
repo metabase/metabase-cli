@@ -104,7 +104,7 @@ export function storedEntryNamed<T extends HttpServiceSecret | HttpServiceVariab
   }
   if (!isStoredHttpServiceEntry(entry)) {
     throw new ConfigError(
-      `nothing stores the ${kind} ${name} of ${service.name}: only uses name it, so it isn't set, and mb http-service set-value sets it`,
+      `the ${kind} ${name} of ${service.name} isn't set, so nothing stores it yet: mb http-service set-value sets it`,
     );
   }
   return entry;

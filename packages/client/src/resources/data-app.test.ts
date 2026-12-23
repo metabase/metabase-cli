@@ -116,6 +116,23 @@ const ACTIONS = {
   ],
 } satisfies DataAppActionsInput;
 
+// An app's own implicit action and a shared HTTP action it lists, as its YAML file holds it.
+const ACTIONS_WITH_HTTP = {
+  actions: [
+    ...ACTIONS.actions,
+    {
+      name: "requestDiscount",
+      entity_id: "RequestDiscountAction",
+      type: "http_action",
+      http_action: {
+        service: "crmservicehttpaction1",
+        parameters: [{ slug: "deal_id", type: "integer", required: true }],
+        request: { method: "POST", path: "/deals/{{params.deal_id}}/discounts" },
+      },
+    },
+  ],
+} satisfies DataAppActionsInput;
+
 const ACTION_EXPORTS = {
   collection: "AAAAAAAAAAAAAAAAAAAAA",
   actions: {
@@ -292,6 +309,27 @@ describe("data app generation from YAML files", () => {
       headers: TEXT_ANSWER_REQUEST_HEADERS,
       body: JSON.stringify(ACTIONS),
     });
+  });
+
+  it("sends an implicit and an HTTP action as their YAML files hold them, and reads the generated file", async () => {
+    const contents = "export const requestDiscount = defineHttpAction({});\n";
+    const { mb, capture } = clientOver(
+      [probeResponse(V67_SERVER), textResponse(contents)],
+      V67_SERVER,
+    );
+
+    const result = await mb.dataApp.generateActions(ACTIONS_WITH_HTTP);
+
+    expect(result).toEqual({ path: "src/metabase.actions.ts", contents });
+    expect(capture.calls).toEqual([
+      { url: PROBE_URL, method: "GET", headers: JSON_READ_HEADERS, body: null },
+      {
+        url: GENERATE_ACTIONS_URL,
+        method: "POST",
+        headers: TEXT_ANSWER_REQUEST_HEADERS,
+        body: JSON.stringify(ACTIONS_WITH_HTTP),
+      },
+    ]);
   });
 
   it("refuses an answer that isn't the file's text", async () => {

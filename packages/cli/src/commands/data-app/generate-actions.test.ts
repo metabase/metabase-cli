@@ -290,42 +290,67 @@ describe("data-app generate-actions command", () => {
       });
     });
 
-    it("refuses a listed entity ID that no file under collections/data_actions/ has", async () => {
+    it.each([
+      ["no collections/data_actions/ folder", null],
+      ["a collections/data_actions/ folder of other actions", REQUEST_DISCOUNT_FILE],
+    ])("refuses a listed entity ID that no file has, with %s", async (_label, otherFile) => {
       await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
       listActions("MissingAction00000000");
-      serve([probeResponse(liveServerAt(67))]);
-
-      await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
-
-      expect(process.exitCode).toBe(2);
-      expect(errorMessageOf(stderr)).toContain(
-        "data_apps/sales/data_app.yaml lists the action MissingAction00000000, which no file under collections/data_actions/ holds",
-      );
-    });
-
-    it("refuses an HTTP action on a server without HTTP actions, naming the feature", async () => {
-      await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
-      listActions("RequestDiscountAction");
-      put("collections/data_actions/crm/requestdiscount.yaml", REQUEST_DISCOUNT_FILE);
-      const capture = serve([
-        probeResponse(
-          createServerProfile({
-            edition: "ee",
-            version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
-            date: null,
-            hash: null,
-            tokenFeatures: {},
-          }),
-        ),
-      ]);
+      if (otherFile !== null) {
+        put("collections/data_actions/crm/requestdiscount.yaml", otherFile);
+      }
+      const capture = serve([probeResponse(liveServerAt(67))]);
 
       await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
 
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe(
+        "data_apps/sales/data_app.yaml lists the action MissingAction00000000, which no file under collections/data_actions/ holds",
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([`${TARGET.url}${PROBE_PATH}`]);
+    });
+
+    it("refuses a listed action of a type the app can't declare, naming it, before calling the instance", async () => {
+      await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
+      listActions("RenameOrderAction0000");
+      put(
+        "collections/data_actions/shop/rename_order.yaml",
         [
-          "This operation requires the 'data-apps' premium feature (not enabled on this server).",
-          "If this server does support it, rerun with --skip-preflight; a server without it may ignore or rewrite what it does not support and answer without saying so.",
+          "name: rename_order",
+          "entity_id: RenameOrderAction0000",
+          "type: query",
+          "serdes/meta:",
+          "  - model: Action",
+          "",
+        ].join("\n"),
+      );
+      const capture = serve([probeResponse(liveServerAt(67))]);
+
+      await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        "data_apps/sales/data_app.yaml lists the query action rename_order (collections/data_actions/shop/rename_order.yaml): only implicit and HTTP actions are declared",
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([`${TARGET.url}${PROBE_PATH}`]);
+    });
+
+    it("refuses a listed HTTP action file by the key its schema refuses", async () => {
+      await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
+      listActions("RequestDiscountAction");
+      put(
+        "collections/data_actions/crm/requestdiscount.yaml",
+        REQUEST_DISCOUNT_FILE.replace("http_action:", "http_actions:"),
+      );
+      const capture = serve([probeResponse(liveServerAt(67))]);
+
+      await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
+
+      expect(process.exitCode).toBe(1);
+      expect(errorMessageOf(stderr)).toBe(
+        [
+          "collections/data_actions/crm/requestdiscount.yaml: value did not match expected schema",
+          "  /http_action: Invalid input: expected record, received undefined",
         ].join("\n"),
       );
       expect(capture.calls.map((call) => call.url)).toEqual([`${TARGET.url}${PROBE_PATH}`]);

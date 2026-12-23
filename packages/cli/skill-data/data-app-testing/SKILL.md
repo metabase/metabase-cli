@@ -99,7 +99,7 @@ The response is what the action's kind answers (`data-app-actions`): `created-ro
 
 ### HTTP actions
 
-Mock each shared HTTP action the code runs: a non-admin's dev preview runs none, and a test never calls the service.
+Mock each shared HTTP action the code runs: a non-admin's dev preview is refused every one, and a test never calls the service.
 
 ```tsx
 import { mockDataAppAction, mockDataAppActionError } from "@metabase/embedding-sdk-react/testing";
@@ -119,6 +119,7 @@ const refusedMock = mockDataAppActionError(requestDiscount, {
 
 - A mock checks the parameters against the action's declared types and answers the result, or what the function returns for the call's parameters, one page per cursor for `useActionInfiniteQuery`.
 - Assert the parameters a control sends and the state after the answer, and one error state per `errorCode` the UI shows.
+- `mockDataAppActionNoAccess(requestDiscount)` is the only mock that makes `canExecute` false, as for a viewer who can't read the action's folder: a call rejects with 403 `no-access`. Test the hidden or disabled control with it.
 
 <!-- /requires -->
 
@@ -160,6 +161,12 @@ The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set i
 <!-- requires: dataAppGeneratedTypeScript -->
 
 The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set in the job's environment, against an instance that has the tables the app's questions and actions name: the preview runs each from its YAML file in the repository. CI installs the SDK from `package.json`, so it needs a published version there: a `file:` path to a local build resolves only on the machine that has it.
+
+<!-- /requires -->
+
+<!-- requires: dataAppHttpActions -->
+
+A spec that reaches a shared HTTP action calls its service for real: the preview never caches, so every page load is a call, and each counts against the per-user limits (60 calls a minute that reach the service). Keep `useActionInfiniteQuery`'s `maxPages` small, and submit an HTTP write only when the user says yes. In CI, the instance needs the services and their values set, and `DATA_APP_MB_API_KEY` an admin's key, as the preview runs HTTP actions for an admin alone.
 
 <!-- /requires -->
 

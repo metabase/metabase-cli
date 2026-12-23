@@ -28,10 +28,11 @@ export function dataActionResource(transport: Transport) {
   /**
    * List the unarchived data actions the caller can see, HTTP actions included for a superuser.
    * `GET /api/action` answers a bare array and leaves HTTP actions out unless `include-http` asks
-   * for them, a key a server without them refuses.
+   * for them, a key a server without them refuses. A profile cached before an upgrade or a license
+   * change would leave them out without a word, so the server is probed afresh.
    */
   async function list(options: RequestOptions = {}): Promise<ListResult<DataAction>> {
-    const { features } = await transport.server(options);
+    const { features } = await transport.verifiedServer(options);
     const data = await transport.requestParsed(z.array(dataActionSchema(features)), "/api/action", {
       ...options,
       ...(features.dataAppHttpActions && { query: { "include-http": true } }),
