@@ -222,6 +222,14 @@ export const FEATURE_RULES = {
   exportCsvByteOrderMark: { since: 63 },
   // A timeline or timeline event takes the icons mail_at, info, note and event.
   timelineExtendedIcons: { since: 64 },
+  // A dashboard card draws the timelines its card's `visualization_settings` list; an older server
+  // draws no events on a dashboard.
+  timelineEventsOnDashboardCards: { since: 64 },
+  // A saved question draws the timelines its `visualization_settings` list; an older server draws
+  // those in the question's collection.
+  timelineSelectionOnSavedQuestions: { since: 65 },
+  // A CSV upload over 50 MB is a 413; an older server sets no limit of its own.
+  uploadSizeLimit: { since: 64 },
   workspaces: { since: 66, tokenFeature: "workspaces" },
   // A workspace takes one more database, or gives one up, after its create.
   workspaceDatabaseChanges: { since: 67 },

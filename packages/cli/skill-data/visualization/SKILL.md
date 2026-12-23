@@ -165,4 +165,4 @@ mb skills path visualization           # → the skill dir; then Read references
 - Don't write a `column_settings` key as an object — it's a JSON **string** (`"[\"name\",\"COL\"]"`), inner quotes escaped.
 - Don't expect a pre-flight to catch viz mistakes — there is none. Verify by reading the card back.
 - Don't hand-author complex charts when you can pull a working `visualization_settings` from a UI-built card.
-- Don't look for an event/annotation key in `visualization_settings` — vertical event markers on time-series charts come from timelines (`mb timeline` / `mb timeline-event`) living in the question's own collection (same collection only, no sub-collection inheritance; question view only, never dashboard cards).
+- Don't write an event or annotation into `visualization_settings` — vertical event markers on time-series charts come from timelines (`mb timeline` / `mb timeline-event`). The card only lists which timelines it draws, as `"timeline.selected_timeline_ids": [<timeline-id>]`; keep it in the timeline's collection too (`mb timeline --help`).

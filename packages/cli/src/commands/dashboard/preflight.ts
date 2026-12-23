@@ -10,6 +10,9 @@ import { writeJson } from "../../output/render";
 export const CARD_REFERENCE_REFUSAL =
   'When a card fails that check, nothing is written: stdout gets `{ "ok": false, "errors": [{ "path", "message" }] }`, one entry per such dashcard with a `path` like `/dashcards/3/card_id`, and the command exits 2. No flag skips the check.';
 
+export const DASHBOARD_LAYOUT_RULES =
+  'A virtual card (text, heading, link, …) also needs `visualization_settings.virtual_card`, such as `{"display": "heading"}`. A negative dashcard or tab id creates a new one. Send `tabs` together with `dashcards`: the server doesn\'t read `tabs` without `dashcards`. The grid is 24 columns wide, so keep `col` + `size_x` at 24 or less, and the server stores overlaps as sent. A parameter filters a card only through that dashcard\'s `parameter_mappings`. An unknown parameter `type` is refused before sending, and the error lists every allowed type.';
+
 export async function preflightDashcardCardReferences(
   client: MetabaseClient,
   dashcards: ReadonlyArray<unknown> | null | undefined,

@@ -16,7 +16,7 @@ Install: `npm i -g @metabase/cli`
 Before running any `mb` command, load the workflow content from the CLI:
 
 ```bash
-mb skills get core    # auth, flag conventions, every command group
+mb skills get core    # auth, flag conventions, the list of commands
 mb skills list        # every bundled skill the server can use (--unfiltered for all of them)
 ```
 

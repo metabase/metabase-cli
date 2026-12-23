@@ -1,7 +1,7 @@
 import { renderUsage } from "citty";
-import type { ArgsDef, CommandDef, CommandMeta, SubCommandsDef } from "citty";
+import type { ArgsDef, CommandDef, SubCommandsDef } from "citty";
 
-import { resolveCitty, skipFlags } from "../runtime/citty";
+import { resolveCitty, skipFlags, toAliasArray } from "../runtime/citty";
 import {
   getMetabaseAugment,
   type MetabaseAugment,
@@ -40,6 +40,7 @@ const OPTIONS_HEADER = "OPTIONS";
 const COMMANDS_HEADER = "COMMANDS";
 const LINE_PREFIX = "  ";
 const COLUMN_GAP = "  ";
+const DESCRIPTION_GAP = "    ";
 const COMMAND_PLACEHOLDER = "<command> [options]";
 
 const HELP_FLAG_SPEC = "-h, --help";
@@ -249,7 +250,8 @@ function firstRowIndex(lines: readonly string[], header: string): number | null 
 
 type SubCommandGroups = MetabaseAugment["subCommandGroups"];
 
-// A row the map does not name stays on the page, after the last group and under no heading.
+// Citty prints COMMANDS last, then a blank line and one line of usage hint, so the last blank line
+// closes the block whatever the rows hold.
 async function groupCommandRows(
   lines: string[],
   subCommandsDef: CommandDef["subCommands"],
@@ -263,70 +265,81 @@ async function groupCommandRows(
   if (subCommands === undefined || start === null) {
     return lines;
   }
-  const rows = await commandRows(subCommands, lines.slice(start));
-  const end = start + rows.flatMap((row) => row.lines).length;
-  const rowByCommand = new Map(rows.map((row) => [row.command, row.lines]));
-  const sections: string[][] = [];
-  for (const group of TASK_GROUPS) {
-    const groupRows = commandsIn(groups, group.key).flatMap((command) => {
-      const rowLines = rowByCommand.get(command);
-      return rowLines === undefined ? [] : rowLines;
-    });
-    if (groupRows.length > 0) {
-      sections.push([`${LINE_PREFIX}${group.title}`, ...groupRows]);
-    }
-  }
-  const ungrouped = rows
-    .filter((row) => !Object.hasOwn(groups, row.command))
-    .flatMap((row) => row.lines);
-  if (ungrouped.length > 0) {
-    sections.push(ungrouped);
-  }
-  const regrouped: string[] = [];
-  for (const section of sections) {
-    if (regrouped.length > 0) {
-      regrouped.push("");
-    }
-    regrouped.push(...section);
-  }
-  return [...lines.slice(0, start), ...regrouped, ...lines.slice(end)];
+  const rows = renderCommandRows(await visibleCommands(subCommands));
+  const end = lines.lastIndexOf("");
+  return [...lines.slice(0, start), ...groupedRows(rows, groups), ...lines.slice(end)];
 }
 
-function commandsIn(groups: NonNullable<SubCommandGroups>, key: TaskGroupKey): string[] {
-  return Object.entries(groups).flatMap(([command, group]) => (group === key ? [command] : []));
-}
-
-interface CommandRow {
+interface CommandLabel {
   command: string;
-  lines: string[];
+  names: string;
+  description: string;
 }
 
-// Citty prints a row for each visible subcommand, in registry order, and a row runs over one line
-// per line of the command's description. The lines alone cannot tell a row from the next line of
-// a description, which can be laid out like a row or be blank.
-async function commandRows(
-  subCommands: SubCommandsDef,
-  lines: readonly string[],
-): Promise<CommandRow[]> {
-  const rows: CommandRow[] = [];
-  let next = 0;
+async function visibleCommands(subCommands: SubCommandsDef): Promise<CommandLabel[]> {
+  const labels: CommandLabel[] = [];
   for (const [command, lazy] of Object.entries(subCommands)) {
     const sub = await resolveCitty(lazy);
     const meta = await resolveCitty(sub?.meta);
     if (meta?.hidden === true) {
       continue;
     }
-    const end = next + rowLineCount(meta);
-    rows.push({ command, lines: lines.slice(next, end) });
-    next = end;
+    labels.push({
+      command,
+      names: [command, ...toAliasArray(meta?.alias)].join(", "),
+      description: meta?.description ?? "",
+    });
   }
-  return rows;
+  return labels;
 }
 
-// A command without a description still has a row: its names, alone on one line.
-function rowLineCount(meta: CommandMeta | undefined): number {
-  const description = meta?.description;
-  return description === undefined ? 1 : description.split("\n").length;
+type RowsByCommand = ReadonlyMap<string, readonly string[]>;
+
+function renderCommandRows(labels: readonly CommandLabel[]): RowsByCommand {
+  const namesWidth = Math.max(...labels.map((label) => label.names.length));
+  const continuationIndent = " ".repeat(LINE_PREFIX.length + namesWidth + DESCRIPTION_GAP.length);
+  return new Map(
+    labels.map(({ command, names, description }) => {
+      const [first, ...rest] = description.split("\n");
+      const lines = [
+        `${LINE_PREFIX}${names.padStart(namesWidth)}${DESCRIPTION_GAP}${first}`,
+        ...rest.map((line) => `${continuationIndent}${line}`),
+      ];
+      return [command, lines.map((line) => line.replace(TRAILING_WHITESPACE, ""))];
+    }),
+  );
+}
+
+// A row the map does not name stays on the page, after the last group and under no heading.
+function groupedRows(rows: RowsByCommand, groups: NonNullable<SubCommandGroups>): string[] {
+  const sections: string[][] = [];
+  for (const group of TASK_GROUPS) {
+    const groupRows = commandsIn(groups, group.key).flatMap((command) => {
+      const rowLines = rows.get(command);
+      return rowLines === undefined ? [] : rowLines;
+    });
+    if (groupRows.length > 0) {
+      sections.push([`${LINE_PREFIX}${group.title}`, ...groupRows]);
+    }
+  }
+  const ungrouped = [...rows].flatMap(([command, lines]) =>
+    Object.hasOwn(groups, command) ? [] : lines,
+  );
+  if (ungrouped.length > 0) {
+    sections.push(ungrouped);
+  }
+  const lines: string[] = [];
+  for (const section of sections) {
+    if (lines.length > 0) {
+      lines.push("");
+    }
+    lines.push(...section);
+  }
+  return lines;
+}
+
+function commandsIn(groups: NonNullable<SubCommandGroups>, key: TaskGroupKey): string[] {
+  return Object.entries(groups).flatMap(([command, group]) => (group === key ? [command] : []));
 }
 
 interface OptionLayout {

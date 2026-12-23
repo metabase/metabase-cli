@@ -7,6 +7,8 @@ import { defineMetabaseCommand } from "../runtime";
 
 export default defineMetabaseCommand({
   meta: { name: "get", description: "Get a dashboard by id" },
+  details:
+    "The compact view leaves out the filters (`parameters`) and each dashcard's `series` and settings, so never send it back through `mb dashboard update`. Read the filters with `--fields parameters`.",
   docs: "The compact view carries `id`, `name`, `description`, `archived`, `collection_id`, and the `dashcards` and `tabs` in compact form (each dashcard's `id`, `card_id`, tab, position, size and `parameter_mappings`). `--full` returns the whole hydrated dashboard, each dashcard with its card.",
   requires: ["dashboard.get"],
   args: {
