@@ -129,10 +129,10 @@ Group `2` is Administrators. Never print `.env.local`. Delete the key at handoff
 
 ### The diagnostics feed
 
-Sandbox blocks, failed queries and uncaught errors never reach the terminal. With a preview tab open, read them from the feed, in the app's folder, where the preview writes `.dev-url`:
+Sandbox blocks, failed queries and uncaught errors never reach the terminal. With a preview tab open, read them from the feed, in the app's folder, where the preview writes `.dev-url` (with none, the command reads port 5174; use Vite's `Local:` URL if it differs):
 
 ```bash
-curl -s "$(cat .dev-url)__data-app/diagnostics?startEventId=0"
+curl -s "$(cat .dev-url 2>/dev/null || echo http://localhost:5174/)__data-app/diagnostics?startEventId=0"
 ```
 
 ```jsonc
