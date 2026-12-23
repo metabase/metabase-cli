@@ -53,6 +53,7 @@ A preset bar lists the durations, then All time, then Custom last — leave Cust
 
 ```tsx
 import { DateRangePopover, filter, useDateFormatter } from "@metabase/embedding-sdk-react/data-app";
+import { Button } from "@/components/ui/button";
 
 const { formatDateRange } = useDateFormatter();
 const [range, setRange] = useState<[string | null, string | null]>([null, null]);
@@ -60,12 +61,12 @@ const [start, end] = range;
 // in the panel's .query.ts: filters: start && end ? [filter({ type: "column", name: "CREATED_AT" }, "between", [start, end])] : []
 
 <DateRangePopover value={range} onChange={setRange}>
-  <button className="filter-button">{formatDateRange(range) || "Custom"}</button>
+  <Button variant="outline">{formatDateRange(range) || "Custom"}</Button>
 </DateRangePopover>;
 ```
 
 - Both ends are `YYYY-MM-DD` strings, the shape `filter(...)` takes. `onChange` fires on every click, so a half-picked range arrives as `[start, null]`: filter only once both ends are set, never with a sentinel date.
-- The child is the trigger: one element or a `forwardRef` component, since the popover attaches a ref and a click handler.
+- The child is the trigger: the template's `Button`, the `ToggleGroupItem` that ends a preset bar, or any one element or `forwardRef` component, since the popover attaches a ref and a click handler.
 - Label it with `formatDateRange(range)` (or `formatDate` for one end), which formats in the instance's locale; both take a dayjs `format`, and `formatDateRange` a `separator`. It returns `""` until the SDK loads. Never `new Date("YYYY-MM-DD")`: a date-only string parses as UTC and shows the previous day west of Greenwich.
 - The popover closes once both ends are picked (`closeOnSelect`); `opened` and `onOpenedChange` control it yourself. Also `defaultValue`, `minDate` and `maxDate` (`YYYY-MM-DD`), `numberOfColumns` (default 2) and `position` (default `bottom-start`). `DateRangeCalendar` takes the same value props plus `className` and `style`.
 
