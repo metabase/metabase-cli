@@ -20,7 +20,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
 2. Every color and font is the instance's look: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
 3. Type and space come from the theme's scales (`src/index.css`): no Tailwind value in brackets in a page file; a part of your own in `src/components/` may hold exact geometry. `cn` comes from `@/lib/utils`.
-4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code); rows that repeat one another merge with a count. Every quantity carries its unit. A column that says the same on every row is said once, in the title.
+4. Names, never ids (another table's names come through a foreign key column); labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code); rows that repeat one another merge with a count. Every quantity carries its unit. A column that says the same on every row is said once, in the title.
 5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value: a skeleton at the content's height (`Skeleton`), an error in the reader's words, and an empty state that says which kind of empty ("No orders this week").
 6. On a phone nothing overflows the page and no table is cut by its card.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
