@@ -130,9 +130,9 @@ Pushes Metabase-side changes to the remote; without `-m` the server picks the co
 Workflow:
 
 1. **Branch guard** (below) — confirm the instance isn't tracking `main`/`master`, or that the user has explicitly accepted exporting to it.
-2. Read state (above) — confirm `is-dirty` reports there's something to export.
+2. Read state (above) — confirm `is-dirty` reports there's something to export. Syncing to this repo (`file://`): `references/this-repository.md`.
 3. `git-sync export -m "..."` — pushes and polls.
-4. (Optional) `git-sync status` — verify `is_dirty: false` after.
+4. Pull; read `git log --stat` (renames and format changes come too). (Optional) `git-sync status`: `is_dirty: false`.
 
 <!-- requires: remoteSyncBranchGuard -->
 
