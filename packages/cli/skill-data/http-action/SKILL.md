@@ -210,7 +210,7 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 ## Write, check, commit
 
 1. Look under `collections/data_actions/` for an action that already makes the call, and list it instead. Pick its service: a built-in, a file under `services/`, or a new one, imported first on its own (_Change a service_).
-2. Ask how to group the actions (_Who can run it_). Mint the IDs with `mb nano-id`, and write a new folder's file (_The file_).
+2. Propose grouping the actions by service, and ask whether the user wants another grouping (_Who can run it_). Mint the IDs with `mb nano-id`, and write a new folder's file (_The file_).
 3. Write each new or changed action's file, and list it in each app that runs it, in its `data_app.yaml` `allowed_actions` (use skill discovery).
 4. Run `mb serialization lint --folder .` until it reports nothing for the files, then `mb serialization normalize --folder collections/data_actions`, which rewrites them as Metabase writes them.
 5. **Set the values with the user** before testing: ask how they want to enter each secret and variable that isn't set, then check that every one is set before going on, as `references/values.md` says (_Enter a value_, _Check before going on_). Each other instance gets its values the same way, after its import.
@@ -222,7 +222,7 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 
 ## Who can run it
 
-An app runs an action for a viewer only when the app lists it in `allowed_actions` and one of the viewer's groups can read the action's folder (the Data actions root for an action there). So before writing any action, ask the user how to group the actions, once for all, naming the groups that will run them: actions the same viewers run go in one folder.
+An app runs an action for a viewer only when the app lists it in `allowed_actions` and one of the viewer's groups can read the action's folder (the Data actions root for an action there). So before writing any action, settle the folders with the user, once for all. Propose grouping the actions by service, every action of one service in a Data actions folder named after it (all Linear actions in `linear`), and ask whether they'd rather group them another way; follow what they choose. Every reader of a folder can run all of its actions, so actions of one service that different viewers run may need folders of their own.
 
 An imported folder starts with its parent's grants (the Data actions root's at the top), so put the actions in a folder whose readers, or whose parent's readers, include the apps' viewers. Grants aren't in git: after the import, tell the user which groups to give read on which folder, in Data Studio: the folder's **Change permissions** (the Data actions root's for an action there), or the app's **Permissions** tab. A tenant group may get read on a Data actions folder too, though on no other collection outside the tenant namespaces. A folder that holds an HTTP action is read-only on the instance, but for its permissions.
 
