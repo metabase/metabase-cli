@@ -2,7 +2,7 @@
 
 <!-- requires: dataTestsNeedWritableConnection -->
 
-A test runs only on a database set up for tests. The server checks the setup when it saves a test, when an update or a revert changes the entity, `inputs`, `expectations`, `now` or `parameters`, and on every run, alone or in a suite. Each refusal is a 422 whose code the test's type prefixes, such as `card-test.shared-write-login`:
+No test runs on a database that uses database routing, and an action test also needs the database's connections set up for it. The server checks the setup when it saves a test, when an update or a revert changes the entity, `inputs`, `expectations`, `now` or `parameters`, and on every run, alone or in a suite. Each refusal is a 422 whose code the test's type prefixes, such as `action-test.shared-write-login`:
 
 | Code                     | Meaning                                                                                           | Fix                                                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -10,6 +10,8 @@ A test runs only on a database set up for tests. The server checks the setup whe
 | `writable-default-login` | The default connection's login may insert, update or delete on a table; the message names some.   | An admin connects the database with a login that may change no table but a temporary one.                                       |
 | `privilege-check-failed` | The server could not read the default login's table privileges, or took more than 30 seconds to.  | Read the message. A run refused for it is recorded with the status `error`.                                                     |
 | `routing-database`       | The database is a router or a destination of database routing.                                    | Test an entity on a database without routing.                                                                                   |
+
+The first three codes are for action tests. A server that gives one for a test of another type needs the same fix.
 
 A database with a workspace schema is refused for none of these but `routing-database`. Only a database whose driver lists table privileges, such as Postgres, is checked for `writable-default-login`.
 

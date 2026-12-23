@@ -463,12 +463,13 @@ function warnWarehouseLoginsShared(detail: string): void {
   process.stderr.write(`bootstrap: data test suites will fail: ${detail}\n`);
 }
 
-// Such a server refuses every data test on a warehouse whose writable connection does not differ from
-// its default one, or whose default login may change a table, so the reader becomes the default login
-// and the writer moves to the writable connection, which transforms, uploads and actions write
-// through. The warehouse is created and synced with the writer, as on every other server, so a server
-// that will not take the writable connection still writes through the default one, and only the data
-// test suites fail. A database update starts no sync.
+// Such a server refuses an action test, and 66.1 to 66.3 every data test, on a warehouse whose
+// writable connection does not differ from its default one, or whose default login may change a
+// table, so the reader becomes the default login and the writer moves to the writable connection,
+// which transforms, uploads and actions write through. The warehouse is created and synced with the
+// writer, as on every other server, so a server that will not take the writable connection still
+// writes through the default one, and only the data test suites fail. A database update starts no
+// sync.
 async function separateWarehouseLogins(client: Transport, warehouseDbId: number): Promise<void> {
   try {
     await client.requestRaw(`/api/database/${warehouseDbId}`, {

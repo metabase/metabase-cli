@@ -5,6 +5,7 @@ import { parseJson } from "@metabase/client/json";
 
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import type { RunCliResult } from "./run-cli";
+import { SEEDED } from "./seed/seeded";
 import { serverHas } from "./server-gate";
 
 export const EMPTY_TEST_LIST = {
@@ -42,6 +43,20 @@ export function neverRunReadKeys(type: DataTestType): object {
   }
   return { last_run: null, can_run: true };
 }
+
+// 66.4 sends keys that 66.1 to 66.3 leave out, a difference inside one major that no feature tells
+// apart. Such a key is held to `expected` where the server sends it, and `toEqual` reads `undefined`
+// as absent.
+export function whenSent(sent: unknown, expected: unknown): unknown {
+  return sent === undefined ? undefined : expected;
+}
+
+// The table a segment or measure test on orders names as its subject's.
+export const ORDERS_SUBJECT_TABLE = {
+  id: SEEDED.tables.orders,
+  db_id: SEEDED.warehouseDbId,
+  schema: "public",
+};
 
 type Mb = (args: string[], stdin?: string) => Promise<RunCliResult>;
 

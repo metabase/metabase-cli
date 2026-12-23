@@ -12,7 +12,14 @@ import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
 import { TestRunListEnvelope } from "../../packages/cli/src/commands/test/runs";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { EMPTY_TEST_LIST, entityTests, neverRunReadKeys, testListOf } from "./data-test-cli";
+import {
+  EMPTY_TEST_LIST,
+  entityTests,
+  neverRunReadKeys,
+  ORDERS_SUBJECT_TABLE,
+  testListOf,
+  whenSent,
+} from "./data-test-cli";
 import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import {
   ORDER_ID_INPUTS,
@@ -74,7 +81,8 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
     const get = await mb(["test", "get", "--id", `measure-test:${testId}`, "--full", "--json"]);
 
     expect(get.exitCode, get.stderr).toBe(0);
-    expect(parseJson(get.stdout, DATA_TEST_SCHEMAS.measure)).toEqual({
+    const test = parseJson(get.stdout, DATA_TEST_SCHEMAS.measure);
+    expect(test).toEqual({
       id: testId,
       entity_id: expect.any(String),
       measure_id: measureId,
@@ -86,6 +94,7 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
       expectations: TWO_POSITIVE_IDS,
       created_at: expect.any(String),
       updated_at: expect.any(String),
+      table: whenSent(test["table"], ORDERS_SUBJECT_TABLE),
       ...neverRunReadKeys("measure"),
     });
   });

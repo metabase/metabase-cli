@@ -6,6 +6,7 @@ import {
   DataTestCompact,
   DataTestRunResult,
 } from "@metabase/client/domain/data-test";
+import { TestSuiteCompact, TestSuiteRun } from "@metabase/client/domain/test-suite";
 import { parseJson } from "@metabase/client/json";
 
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
@@ -17,14 +18,14 @@ import {
   RENAME_PARAMETERS,
 } from "./action-test-fixtures";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
-import { cliErrorMessage } from "./cli-error";
+import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { neverRunReadKeys } from "./data-test-cli";
 import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
-import { requireServer, serverHas } from "./server-gate";
+import { requireServer } from "./server-gate";
 import { updateWarehouse } from "./warehouse-connections";
 
-const skipReason = requireServer("test › action tests", ["actionTests"]);
+const skipReason = requireServer("test › action tests", ["actionTests", "testSuites"]);
 
 const EMPTY_LIST = {
   data: [],
@@ -34,6 +35,11 @@ const EMPTY_LIST = {
   has_more: false,
   next_offset: null,
 };
+
+// 66.1 to 66.3 open this message with "Data tests" and 66.4 with "Action tests", a difference inside
+// one major that no feature tells apart.
+const NO_WRITABLE_CONNECTION = " tests on this database require a writable connection.";
+const NO_WRITABLE_CONNECTION_CODE = "action-test.shared-write-login";
 
 function listOf(testId: number, actionId: number): object {
   return {
@@ -215,12 +221,93 @@ describe.skipIf(skipReason !== null)("test e2e, action tests", () => {
     const create = await createTest(actionId, ONE_RENAMED_TEST);
 
     expect(create.exitCode).toBe(1);
-    expect(cliErrorMessage(create.stderr)).toBe(
-      serverHas("dataTestsNeedWritableConnection")
-        ? "Data tests on this database require a writable connection."
-        : "A test of a query that modifies tables needs a writable connection on the database. Without one, the query writes through the connection that its tests run on.",
-    );
+    expect(cliErrorMessage(create.stderr)).toContain(NO_WRITABLE_CONNECTION);
     expect(await listTests(actionId)).toEqual(EMPTY_LIST);
+  });
+
+  // A test saved while the warehouse has a writable connection stays saved once an admin drops it.
+  async function dropWritableConnection(): Promise<void> {
+    await updateWarehouse(bootstrap, { write_data_details: null });
+  }
+
+  it("reads a test on a database without a writable connection as one that cannot run, with the refusal every run of it gets", async () => {
+    const actionId = await createTestableAction();
+    const testId = await createActionTest(actionId);
+    await dropWritableConnection();
+
+    const get = await mb(["test", "get", "--id", `action-test:${testId}`, "--full", "--json"]);
+
+    expect(get.exitCode, get.stderr).toBe(0);
+    expect(parseJson(get.stdout, DATA_TEST_SCHEMAS.action)).toEqual({
+      ...savedTest(testId, actionId),
+      last_run: null,
+      can_run: false,
+      database_refusal: {
+        message: expect.stringContaining(NO_WRITABLE_CONNECTION),
+        error_code: NO_WRITABLE_CONNECTION_CODE,
+        database_id: SEEDED.warehouseDbId,
+      },
+    });
+  });
+
+  it("refuses a run on a database without a writable connection with the server's message", async () => {
+    const testId = await createActionTest(await createTestableAction());
+    await dropWritableConnection();
+
+    const run = await mb(["test", "run", "--id", `action-test:${testId}`, "--json"]);
+
+    expect(run.exitCode).toBe(1);
+    expect(cliErrorCategory(run.stderr)).toBe("http");
+    expect(cliErrorMessage(run.stderr)).toContain(NO_WRITABLE_CONNECTION);
+  });
+
+  it("refuses an update to what a test checks on a database without a writable connection with the server's message", async () => {
+    const testId = await createActionTest(await createTestableAction());
+    await dropWritableConnection();
+
+    const update = await mb(
+      ["test", "update", "--id", `action-test:${testId}`, "--json"],
+      JSON.stringify({ parameters: { customer_id: 2, full_name: "Grace Hopper" } }),
+    );
+
+    expect(update.exitCode).toBe(1);
+    expect(cliErrorCategory(update.stderr)).toBe("http");
+    expect(cliErrorMessage(update.stderr)).toContain(NO_WRITABLE_CONNECTION);
+  });
+
+  it("reports a suite member on a database without a writable connection as refused, with the code and message its own run gets", async () => {
+    const testId = await createActionTest(await createTestableAction());
+    const created = await mb(
+      ["test-suite", "create", "--json"],
+      JSON.stringify({ name: "renames", members: [{ test_type: "action", test_id: testId }] }),
+    );
+    expect(created.exitCode, created.stderr).toBe(0);
+    const suiteId = parseJson(created.stdout, TestSuiteCompact).id;
+    await dropWritableConnection();
+
+    const run = await mb(["test-suite", "run", "--id", String(suiteId), "--json"]);
+
+    expect(run.exitCode).toBe(1);
+    expect(cliErrorMessage(run.stderr)).toBe(`test suite ${suiteId} failed`);
+    expect(parseJson(run.stdout, TestSuiteRun)).toEqual({
+      id: expect.any(Number),
+      suite_id: suiteId,
+      status: "failed",
+      members: [
+        {
+          test_type: "action",
+          test_entity_id: expect.any(String),
+          position: 0,
+          test_id: testId,
+          name: "renames one customer",
+          status: "refused",
+          error: {
+            error_code: NO_WRITABLE_CONNECTION_CODE,
+            message: expect.stringContaining(NO_WRITABLE_CONNECTION),
+          },
+        },
+      ],
+    });
   });
 
   it("hides an archived action's tests unless --include-archived, and refuses to run them", async () => {
