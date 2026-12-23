@@ -148,8 +148,10 @@ function readColors(value: unknown): InstanceColors {
   // A slot the instance leaves unset keeps Metabase's color, so each color the instance sets draws
   // in the slot it gave it, as on the instance's own dashboards.
   const charts = METABASE_CHARTS.map((metabase, index) => slots[index] ?? metabase);
+  const brand = set("brand") ? color("brand") : null;
   return {
-    brand: set("brand") ? color("brand") : null,
+    // Metabase's own brand, saved as the setting, is no brand: the instance draws Metabase's look.
+    brand: brand === METABASE_BRAND ? null : brand,
     charts: slots.some((slot) => slot !== null) ? charts : [],
   };
 }

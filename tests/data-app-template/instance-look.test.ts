@@ -147,8 +147,13 @@ describe("readInstanceLook", () => {
   });
 
   it("takes the opaque #RRGGBBAA Metabase's color picker saves", () => {
-    const read = JSON.stringify({ "application-colors": { brand: "#509ee3ff" } });
-    expect(readInstanceLook(read)).toEqual({ brand: "#509EE3", charts: [], font: null });
+    const read = JSON.stringify({ "application-colors": { brand: "#1a6b54ff" } });
+    expect(readInstanceLook(read)).toEqual({ brand: "#1A6B54", charts: [], font: null });
+  });
+
+  it("reads Metabase's own brand, saved as the setting, as no brand", () => {
+    const saved = lookOf({ "application-colors": { brand: "#509ee3" } });
+    expect(saved).toEqual(look);
   });
 
   it("refuses a read whose settings an environment variable hides, and asks for what it holds", () => {

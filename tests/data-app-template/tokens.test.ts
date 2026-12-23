@@ -89,7 +89,7 @@ describe("deriveTokens", () => {
   });
 
   it("tints the selected row and a row's hover as Metabase tints its own, for its own brand", () => {
-    const blue = brandTokens("#509EE3");
+    const blue = deriveTokens({ ...look, brand: "#509EE3" });
     expect([blue.accentSubtle, blue.accentHover]).toEqual(["#DCECF9", "#F3F8FD"]);
   });
 
