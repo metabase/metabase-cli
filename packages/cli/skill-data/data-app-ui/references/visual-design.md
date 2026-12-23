@@ -4,7 +4,7 @@
 
 A data app is a custom interface for one job: a dashboard people check, an internal tool people act in, or something people read through. It is never Metabase's own dashboard look.
 
-**The request's own words win.** Where it names a format, a layout, a visual, an order or a look, build exactly that, and confirm nothing it already says. This guide fills in only what the request leaves open. The data rules (`data-app-ui`, _What the app shows_) hold whatever it says: every figure comes from a query.
+**The request's own words win.** Where it names a format, a layout, a visual or an order, build exactly that, and confirm nothing it already says. This guide fills in only what the request leaves open. The data rules (`data-app-ui`, _What the app shows_) and the floor (`data-app-ui`, _Floor_) hold whatever it says: every figure comes from a query, and a color it names is the brand (`--brand`).
 
 **Your harness's design skills.** If your harness has a dataviz or frontend design skill, use it for direction. Metabase charts come first, and this guide's data rules and floor win.
 
