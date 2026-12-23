@@ -15,7 +15,7 @@ Everything here runs in the sandbox, in the dev preview as in Metabase; check ea
 
 ## Floor
 
-The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. Item 2, the brief, item 11 and _Visual design_ apply only where `package.json` has `brief` (`data-app`, _An existing project_).
+The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. Item 2, the brief and _Visual design_ apply only where `package.json` has `brief`, and item 11 where it has `check:design` (`data-app`, _An existing project_).
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
 2. Every color and font is the instance's look: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
