@@ -46,6 +46,19 @@ describe("checkSource", () => {
     expect(checkSource(APP, code)).toEqual([]);
   });
 
+  it("flags an id after &&, ! or satisfies", () => {
+    const code = panel([
+      "    {top && `Top customer ${top.user_id}`}",
+      "    <span>{row.store_id!}</span>",
+      "    <span>{row.store_id satisfies string}</span>",
+    ]);
+    expect(checkSource(APP, code).map(at)).toEqual([
+      "3 raw-id Shows a raw id: top.user_id.",
+      "4 raw-id Shows a raw id: row.store_id.",
+      "5 raw-id Shows a raw id: row.store_id.",
+    ]);
+  });
+
   it("passes an id held as a key, a handler's argument, a condition or an option's value", () => {
     const code = [
       "export const A = () => (",
