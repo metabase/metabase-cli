@@ -1,7 +1,7 @@
 import ts from "typescript";
 
 const FIX = {
-  "raw-id": "join the entity's name in the query and show that",
+  "raw-id": 'join the entity\'s name in the query and show that, an empty one as "Unknown"',
 } as const;
 
 type RuleName = keyof typeof FIX;

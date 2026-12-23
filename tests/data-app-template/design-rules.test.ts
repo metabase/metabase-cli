@@ -59,10 +59,15 @@ describe("checkSource", () => {
     ]);
   });
 
+  it("flags an id shown in place of an empty name", () => {
+    const code = panel(["    <span>{row.account_name ?? `Account ${row.account_id}`}</span>"]);
+    expect(checkSource(APP, code).map(at)).toEqual(["3 raw-id Shows a raw id: row.account_id."]);
+  });
+
   it("writes a finding as one FAIL line with its fix", () => {
     const [finding] = checkSource(APP, panel(["    <span>{row.store_id}</span>"]));
     expect(finding === undefined ? null : formatFinding(finding)).toBe(
-      "FAIL raw-id src/App.tsx:3 Shows a raw id: row.store_id. Fix: join the entity's name in the query and show that.",
+      'FAIL raw-id src/App.tsx:3 Shows a raw id: row.store_id. Fix: join the entity\'s name in the query and show that, an empty one as "Unknown".',
     );
   });
 
