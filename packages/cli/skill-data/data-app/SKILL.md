@@ -190,7 +190,7 @@ curl -s "http://localhost:5174/__data-app/diagnostics?startEventId=0"
 
 <!-- /requires -->
 
-3. In the app, pass the tests (`data-app-testing`, _Before handoff_) and `npm run check:design` where `package.json` has it, then `npm run typecheck && npm run build`, which writes `dist/index.js`.
+3. In the app, pass the tests (`data-app-testing`, _Before handoff_) and, where `package.json` has `check:design`, `npm run check:design`; then `npm run typecheck && npm run build`, which writes `dist/index.js`.
 4. With `npm run dev` running, run `npm run test:e2e` (`data-app-testing`), which reuses that preview, then read the diagnostics feed (_Dev preview_): the run mounted every page, and the feed keeps what they reported after its tabs close. Fix what it reports, then go through steps 2 and 3 again.
 5. Commit `data_apps/<slug>/` — the source, `package.json`, `package-lock.json`, `data_app.yaml` and `dist/index.js` — and `collections/data_apps/` together, and push.
 6. `mb git-sync import --profile <name>`, whatever a cached `has-remote-changes` says. The bundle, questions and actions are live at once.
