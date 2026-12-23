@@ -54,16 +54,17 @@ describe("lookFromInstance", () => {
         fontFamily: "Lato",
         fontFiles: [],
       },
-      ["#FFCC00", ...METABASE_CHARTS.slice(0, 7)],
+      ["#FFCC00", ...METABASE_CHARTS.slice(1)],
     ]);
   });
 
-  it("takes the instance's own chart colors as the series, the brand not among them", () => {
+  it("takes the instance's own chart colors as the series, each in its slot, the brand not among them", () => {
     const green = { brand: "#1a6b54", accent1: "#E8A33D", accent2: "#5B8DEF" };
     expect(lookOf({ "application-colors": green }).charts).toEqual([
+      "#509EE3",
       "#E8A33D",
       "#5B8DEF",
-      ...METABASE_CHARTS.slice(0, 6),
+      ...METABASE_CHARTS.slice(3),
     ]);
   });
 
@@ -72,7 +73,7 @@ describe("lookFromInstance", () => {
     const read = readInstanceLook(JSON.stringify({ "application-colors": teal }));
     expect(lookFromInstance(read, "#7C3AED")).toEqual({
       brand: "#7C3AED",
-      charts: ["#44A1A0", ...METABASE_CHARTS.slice(0, 7)],
+      charts: ["#44A1A0", ...METABASE_CHARTS.slice(1)],
       font: LATO,
       fontFamily: "Lato",
       fontFiles: [],

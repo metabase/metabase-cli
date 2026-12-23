@@ -145,9 +145,12 @@ function readColors(value: unknown): InstanceColors {
   const set = (key: string) => colors.get(key) !== undefined && colors.get(key) !== null;
   const color = (key: string) => asHex(colors.get(key), `${COLORS_SETTING}'s ${key}`);
   const slots = CHART_COLOR_KEYS.map((key) => (set(key) ? color(key) : null));
+  // A slot the instance leaves unset keeps Metabase's color, so each color the instance sets draws
+  // in the slot it gave it, as on the instance's own dashboards.
+  const charts = METABASE_CHARTS.map((metabase, index) => slots[index] ?? metabase);
   return {
     brand: set("brand") ? color("brand") : null,
-    charts: slots.filter((slot) => slot !== null),
+    charts: slots.some((slot) => slot !== null) ? charts : [],
   };
 }
 
@@ -220,10 +223,11 @@ export function lookFromInstance(
   const brand = requested ?? instanceBrand;
   // Where the instance sets chart colors, they are the series. Where it sets none, Metabase's own
   // dashboards keep Metabase's series whatever the brand; the app leads with the brand instead.
-  const series = charts.length > 0 ? charts : [brand ?? METABASE_BRAND];
+  const led = [...new Set([brand ?? METABASE_BRAND, ...METABASE_CHARTS])];
+  const series = charts.length > 0 ? charts : led.slice(0, METABASE_CHARTS.length);
   return {
     brand,
-    charts: [...new Set([...series, ...METABASE_CHARTS])].slice(0, METABASE_CHARTS.length),
+    charts: series,
     font: font === null ? FONT_STACK : `${JSON.stringify(font.family)}, ${FONT_STACK}`,
     fontFamily: font === null ? METABASE_FONT : font.family,
     fontFiles: font === null ? [] : font.files,
