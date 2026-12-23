@@ -24,7 +24,7 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 - Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semantic_type` (`mb field get <field-id> --json`), or the user, says so.
 - Every panel has a loading state, its error, and an empty state for no rows — never an empty slot or a stale value.
-- Label with names joined in the query, not ids ("Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists with a limit, pages or a scroll area.
+- Label with names joined in the query, not ids; currency to two decimals, counts as integers; a `null` name or breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists with a limit, pages or a scroll area.
 
 ## What the sandbox blocks
 
