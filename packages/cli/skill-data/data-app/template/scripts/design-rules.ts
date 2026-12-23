@@ -33,7 +33,13 @@ const RENDERED_PROPS = new Set([
   "hint",
   "standfirst",
   "okTitle",
+  "name",
+  "sentence",
+  "figure",
+  "aside",
 ]);
+// A field a template part draws: a legend item's or a DataTable row's `name`, a column's `cell`.
+const RENDERED_FIELDS = new Set(["name", "cell"]);
 
 const ID_NAME = /^(?:id|.+_id)$/i;
 // Case-sensitive: with `i`, it would match `paid` and `valid`.
@@ -57,6 +63,9 @@ function isRendered(node: ts.Node): boolean {
     if (ts.isJsxElement(parent) || ts.isJsxFragment(parent)) {
       return ts.isJsxExpression(current);
     }
+    if (ts.isPropertyAssignment(parent)) {
+      return RENDERED_FIELDS.has(parent.name.getText());
+    }
     const isBranchOfConditional =
       ts.isConditionalExpression(parent) && parent.condition !== current;
     const isPassThroughOperation =
@@ -65,6 +74,7 @@ function isRendered(node: ts.Node): boolean {
       ts.isBinaryExpression(parent) &&
       parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
       parent.right === current;
+    const isReturnedValue = ts.isArrowFunction(parent) && parent.body === current;
     const passes =
       ts.isJsxExpression(parent) ||
       ts.isParenthesizedExpression(parent) ||
@@ -75,7 +85,8 @@ function isRendered(node: ts.Node): boolean {
       ts.isNonNullExpression(parent) ||
       isBranchOfConditional ||
       isPassThroughOperation ||
-      isGuardedOperand;
+      isGuardedOperand ||
+      isReturnedValue;
     if (!passes) {
       return false;
     }

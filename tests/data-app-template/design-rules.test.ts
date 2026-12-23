@@ -59,6 +59,39 @@ describe("checkSource", () => {
     ]);
   });
 
+  it("flags an id handed to a part's name, sentence, figure or aside", () => {
+    const code = panel([
+      "    <AppShell name={row.store_id} />",
+      '    <PageHeader title="Stores" sentence={`Store ${row.store_id} led`} />',
+      "    <Split figure={row.store_id} aside={row.region_id} />",
+    ]);
+    expect(checkSource(APP, code).map(at)).toEqual([
+      "3 raw-id Shows a raw id: row.store_id.",
+      "4 raw-id Shows a raw id: row.store_id.",
+      "5 raw-id Shows a raw id: row.store_id.",
+      "5 raw-id Shows a raw id: row.region_id.",
+    ]);
+  });
+
+  it("flags an id in a field a part draws: a legend item's name or a column's cell", () => {
+    const code = [
+      "const items = rows.map((row) => ({ name: row.name ?? row.store_id, color, value }));",
+      'const columns = [{ header: "Store", cell: (row: Row) => row.store_id }];',
+    ].join("\n");
+    expect(checkSource(APP, code).map(at)).toEqual([
+      "1 raw-id Shows a raw id: row.store_id.",
+      "2 raw-id Shows a raw id: row.store_id.",
+    ]);
+  });
+
+  it("passes an id in a field no part draws, or one a name is looked up by", () => {
+    const code = [
+      "const items = rows.map((row) => ({ id: row.store_id, name: names.get(row.store_id) }));",
+      'const columns = [{ header: "Store", key: (row: Row) => row.store_id }];',
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([]);
+  });
+
   it("passes an id held as a key, a handler's argument, a condition or an option's value", () => {
     const code = [
       "export const A = () => (",
