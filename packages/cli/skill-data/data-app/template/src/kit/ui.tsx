@@ -21,15 +21,6 @@ export function AppRoot({ children }: AppRootProps) {
   );
 }
 
-interface SkeletonProps {
-  height: number;
-  width?: number | string;
-}
-
-export function Skeleton({ height, width = "100%" }: SkeletonProps) {
-  return <span className={styles.skeleton} style={{ height, width }} aria-hidden="true" />;
-}
-
 export function AppError(_props: SdkErrorComponentProps) {
   return (
     <div className={styles.questionError} role="alert">

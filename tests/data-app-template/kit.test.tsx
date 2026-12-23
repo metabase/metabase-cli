@@ -14,7 +14,6 @@ import {
 import {
   AppError,
   AppRoot,
-  Skeleton,
   useNarrow,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
@@ -121,20 +120,6 @@ describe("AppRoot", () => {
   it("renders its children inside the root", () => {
     const root = renderAppRoot();
     expect(root).toContainElement(screen.getByRole("heading", { level: 1, name: "x" }));
-  });
-});
-
-describe("Skeleton", () => {
-  it("holds the given height at full width, hidden from assistive tech", () => {
-    const skeleton = render(<Skeleton height={40} />).container.firstElementChild;
-    if (!(skeleton instanceof HTMLElement)) {
-      throw new Error("Skeleton rendered no element");
-    }
-    expect({
-      ariaHidden: skeleton.getAttribute("aria-hidden"),
-      height: skeleton.style.height,
-      width: skeleton.style.width,
-    }).toEqual({ ariaHidden: "true", height: "40px", width: "100%" });
   });
 });
 
