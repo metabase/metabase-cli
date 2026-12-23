@@ -3,9 +3,9 @@ import type { ComponentPropsWithoutRef } from "react";
 
 import { cn } from "@/lib/utils";
 
-// An invalid field's border carries the 3:1 a field's edge needs.
+// A field's edge needs 3:1 on the surface: `border-input`, as on Metabase's own fields.
 const FIELD =
-  "h-9 w-full min-w-0 rounded-lg border border-border bg-surface px-3 text-body text-ink transition-colors placeholder:text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive";
+  "h-9 w-full min-w-0 rounded-lg border border-input bg-surface px-3 text-body text-ink transition-colors placeholder:text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive";
 
 function fieldClass(...classes: (string | undefined)[]) {
   return cn(FIELD, ...classes);
