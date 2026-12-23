@@ -35,7 +35,9 @@ const RENDERED_PROPS = new Set([
   "okTitle",
 ]);
 
-const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
+const ID_NAME = /^(?:id|.+_id)$/i;
+// Case-sensitive: with `i`, it would match `paid` and `valid`.
+const CAMEL_CASE_ID_NAME = /^.+[a-z]Id$/;
 const PASS_THROUGH_OPERATORS = new Set([
   ts.SyntaxKind.PlusToken,
   ts.SyntaxKind.QuestionQuestionToken,
@@ -94,6 +96,10 @@ function isReferenceNumber(node: ts.Node): boolean {
   return textBefore(node)?.endsWith("#") === true;
 }
 
+function isIdName(name: string): boolean {
+  return ID_NAME.test(name) || CAMEL_CASE_ID_NAME.test(name);
+}
+
 function accessName(node: ts.Node): string | null {
   if (ts.isPropertyAccessExpression(node)) {
     return node.name.getText();
@@ -110,7 +116,7 @@ export function checkSource(file: string, text: string): Finding[] {
 
   function visit(node: ts.Node) {
     const name = accessName(node);
-    if (name !== null && ID_NAME.test(name) && isRendered(node) && !isReferenceNumber(node)) {
+    if (name !== null && isIdName(name) && isRendered(node) && !isReferenceNumber(node)) {
       const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
       // An access a formatter broke over lines is quoted on one, so its FAIL line stays one line.
       const message = `Shows a raw id: ${node.getText().replace(/\s+/g, "")}.`;

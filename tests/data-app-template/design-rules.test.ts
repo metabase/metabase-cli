@@ -28,6 +28,24 @@ describe("checkSource", () => {
     ]);
   });
 
+  it("flags an id column in upper case, as the Sample Database names it", () => {
+    const code = panel([
+      "    <td>{row.USER_ID}</td>",
+      "    <span>{row.ID}</span>",
+      '    <span>{row["STORE_ID"]}</span>',
+    ]);
+    expect(checkSource(APP, code).map(at)).toEqual([
+      "3 raw-id Shows a raw id: row.USER_ID.",
+      "4 raw-id Shows a raw id: row.ID.",
+      '5 raw-id Shows a raw id: row["STORE_ID"].',
+    ]);
+  });
+
+  it("passes a name that only ends in id, such as paid or valid", () => {
+    const code = panel(["    <span>{row.paid}</span>", "    <span>{row.Valid}</span>"]);
+    expect(checkSource(APP, code)).toEqual([]);
+  });
+
   it("passes an id held as a key, a handler's argument, a condition or an option's value", () => {
     const code = [
       "export const A = () => (",
