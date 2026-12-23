@@ -28,7 +28,7 @@ Put a sentence in the narrowest place that owns it, and in only one.
 | A workflow an agent follows  | A shipped skill in `packages/cli/skill-data/`, never `core`, which holds only shared rules    |
 | Installing, or a first login | `docs/installation-and-operation/metabase-cli.md` in metabase/metabase                        |
 
-Command text never goes in the root `README.md`, and no copy of the generated pages is committed.
+Beyond the install command, text about using the CLI never goes in the root `README.md`, and no copy of the generated pages is committed.
 
 A shared flag's `description` prints in the help of every command that takes its set, so keep it to what an agent needs. Text about the set for people only goes in the set's `docs`, which the index prints under the set's table.
 

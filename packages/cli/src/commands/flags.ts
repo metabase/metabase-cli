@@ -1,6 +1,7 @@
 import type { StringArgDef } from "citty";
 
 import { DEFAULT_TIMEOUT_MS } from "@metabase/client/http/transport";
+import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 
 import { DEFAULT_PROFILE } from "../core/auth/default-profile";
 import {
@@ -14,6 +15,7 @@ import type { SharedFlagSet } from "../output/command-reference";
 import { FORMAT_VALUES } from "../output/format";
 import { DEFAULT_MAX_BYTES } from "../output/types";
 import { choiceArg, type ListMarker, type RepeatMarker } from "../runtime/citty";
+import { featureMention } from "../runtime/command-help";
 import { STDIN_FIRST_CHUNK_TIMEOUT_MS } from "../runtime/input";
 import { bodyInputFlags } from "./body-flags";
 
@@ -144,9 +146,12 @@ const BODY_DOCS = `To read the body from stdin, pass \`--file -\`. With neither 
 
 const CONNECTION_DOCS = [
   "`--url` includes any subpath the instance is served under (`https://example.com/metabase`).",
-  `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. The profile's worktree applies only while the CLI connects to the profile's own URL. With no worktree from either place, the CLI works in the one you checked out, else in \`main\`.`,
+  `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. The profile's worktree applies only while the CLI connects to the profile's own URL. With no worktree from either place, the CLI works in the one you checked out, else in \`main\`. A worktree id needs ${featureMention("remoteSyncWorktrees")}; \`main\` works on every server.`,
   `A key passed as \`--api-key <value>\` shows in \`ps\` and in shell history; \`$${ENV_API_KEY}\` or \`--api-key -\` with the key piped in keeps it out of \`ps\`, and out of shell history too when the key comes from a file, a secret manager or a variable set outside the shell rather than being typed.`,
-  `\`${ENV_SKIP_PREFLIGHT}=1\` does the same as \`--skip-preflight\`.`,
+  "Every `MB_` variable also has a deprecated `METABASE_` name, which the CLI reads, with a warning, when the `MB_` one is unset.",
+  `The CLI is built against Metabase ${KNOWN_RANGE.min} through ${KNOWN_RANGE.max}. On a release outside that range, commands still run, with a notice on stderr.`,
+  "The CLI refuses a request before it sends it only when a server without the feature would give a wrong answer instead of an error. `--skip-preflight` sends the request anyway, with a warning on stderr.",
+  `\`${ENV_SKIP_PREFLIGHT}=1\` does the same as \`--skip-preflight\` on every command, and \`--no-skip-preflight\` overrides it for one.`,
 ].join("\n\n");
 
 // The sets the command reference documents once, on its index, instead of on every command.
