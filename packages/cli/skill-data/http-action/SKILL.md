@@ -209,7 +209,7 @@ response:
 ## What the checks refuse
 
 - `mb serialization lint --folder .` checks each file's keys and types, and that each entity ID it names exists: a key an HTTP action can't have, a missing `http_action`, or a subcollection that isn't there. It reads the `http_action` map as any JSON.
-- `mb serialization normalize --folder collections/data_actions` rewrites each file as Metabase writes it, so the next export changes nothing.
+- `mb serialization normalize` rewrites each file it gets as Metabase writes it, so the next export changes nothing. Give it only the files you wrote: it rewrites any other it gets too.
 - `mb http-action test --file <file> --params '<json>'` checks the `http_action` map as an import does, against the service on the instance, and calls it.
 - An import refuses what the test refuses, with the message `The HTTP action "<name>" is invalid: <path>: <message>; ...`. Every message: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
 
@@ -222,7 +222,7 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 1. Look under `collections/data_actions/` for an action that already makes the call, and list it instead. Pick its service: a built-in, a file under `services/`, or a new one, imported first on its own (_Change a service_).
 2. Settle the subcollections with the user (_Subcollections_). Mint the IDs with `mb nano-id`, and write a new subcollection's file (_The file_).
 3. Write each new or changed action's file, and list it in each app that runs it, in its `data_app.yaml` `allowed_actions` (use skill discovery).
-4. Run `mb serialization lint --folder .` until it reports nothing for the files, then `mb serialization normalize --folder collections/data_actions`, which rewrites them as Metabase writes them.
+4. Run `mb serialization lint --folder .` until it reports nothing for the files, then `mb serialization normalize --folder collections/data_actions/<folder> --file collections/data_actions/<folder>.yaml`, which rewrites them as Metabase writes them.
 5. **Set the values with the user** before testing: ask how they want to enter each secret and variable that isn't set, then check that every one is set before going on, as `references/values.md` says (_Enter a value_, _Check before going on_). Each other instance gets its values the same way, after its import.
 6. Run `mb http-action test --file collections/data_actions/<folder>/<file>.yaml --params '<json>'` for each new or changed action: it checks the definition against the service on the instance, and calls the service with this instance's values, so a write writes. Test a write only when the user agrees, with values they chose.
 7. `mb git-sync is-dirty --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
