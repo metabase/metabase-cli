@@ -1,7 +1,8 @@
 import ts from "typescript";
 
 const FIX = {
-  "raw-id": 'join the entity\'s name in the query and show that, an empty one as "Unknown"',
+  "raw-id":
+    "join the entity's name in the query and show that, an empty one as \"Unknown\"; only a number people read, such as an order's, may show, with `#` right before it: `Order #{row.order_id}`",
 } as const;
 
 type RuleName = keyof typeof FIX;
@@ -73,18 +74,24 @@ function isRendered(node: ts.Node): boolean {
   }
 }
 
+function textBefore(node: ts.Node): string | null {
+  const parent = node.parent;
+  if (ts.isTemplateSpan(parent)) {
+    const spans = parent.parent.templateSpans;
+    const index = spans.indexOf(parent);
+    return index === 0 ? parent.parent.head.text : (spans[index - 1]?.literal.text ?? null);
+  }
+  const holder = parent.parent;
+  if (!ts.isJsxExpression(parent) || (!ts.isJsxElement(holder) && !ts.isJsxFragment(holder))) {
+    return null;
+  }
+  const before = holder.children[holder.children.indexOf(parent) - 1];
+  return before !== undefined && ts.isJsxText(before) ? before.text : null;
+}
+
 // "Order #{row.order_id}": a number people read, such as an order's, which the text marks with `#`.
 function isReferenceNumber(node: ts.Node): boolean {
-  const expression = node.parent;
-  if (!ts.isJsxExpression(expression)) {
-    return false;
-  }
-  const holder = expression.parent;
-  if (!ts.isJsxElement(holder) && !ts.isJsxFragment(holder)) {
-    return false;
-  }
-  const before = holder.children[holder.children.indexOf(expression) - 1];
-  return before !== undefined && ts.isJsxText(before) && before.text.endsWith("#");
+  return textBefore(node)?.endsWith("#") === true;
 }
 
 function accessName(node: ts.Node): string | null {

@@ -48,6 +48,14 @@ describe("checkSource", () => {
     expect(checkSource(APP, code)).toEqual([]);
   });
 
+  it("passes a number people read that a template literal marks with # right before it", () => {
+    const code = panel([
+      "    <span>{`Order #${row.order_id}`}</span>",
+      "    <ListRow title={`Ticket ${ticket.subject} (#${ticket.id})`} />",
+    ]);
+    expect(checkSource(APP, code)).toEqual([]);
+  });
+
   it("flags an id whose # stands apart from it or after it", () => {
     const code = panel([
       "    <span>Order # {row.order_id}</span>",
@@ -67,7 +75,7 @@ describe("checkSource", () => {
   it("writes a finding as one FAIL line with its fix", () => {
     const [finding] = checkSource(APP, panel(["    <span>{row.store_id}</span>"]));
     expect(finding === undefined ? null : formatFinding(finding)).toBe(
-      'FAIL raw-id src/App.tsx:3 Shows a raw id: row.store_id. Fix: join the entity\'s name in the query and show that, an empty one as "Unknown".',
+      "FAIL raw-id src/App.tsx:3 Shows a raw id: row.store_id. Fix: join the entity's name in the query and show that, an empty one as \"Unknown\"; only a number people read, such as an order's, may show, with `#` right before it: `Order #{row.order_id}`.",
     );
   });
 
