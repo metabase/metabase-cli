@@ -460,15 +460,18 @@ function dataTestsNeedWritableConnection(server: ServerInfo): boolean {
 const STALE_DATA_DB_HINT = `a data-db container older than the ${WAREHOUSE_READER.user} role refuses its login, so rebuild with \`bun run e2e:down && bun run e2e:up && bun run e2e:bootstrap\``;
 
 function warnWarehouseLoginsShared(detail: string): void {
-  process.stderr.write(`bootstrap: data test suites will fail: ${detail}\n`);
+  process.stderr.write(
+    `bootstrap: action tests, and on some servers every data test, will fail: ${detail}\n`,
+  );
 }
 
-// Such a server refuses every data test on a warehouse whose writable connection does not differ from
-// its default one, or whose default login may change a table, so the reader becomes the default login
-// and the writer moves to the writable connection, which transforms, uploads and actions write
-// through. The warehouse is created and synced with the writer, as on every other server, so a server
-// that will not take the writable connection still writes through the default one, and only the data
-// test suites fail. A database update starts no sync.
+// Such a server refuses an action test, and 66.1 to 66.3.1 every data test, on a warehouse whose
+// writable connection does not differ from its default one, or whose default login may change a
+// table, so the reader becomes the default login and the writer moves to the writable connection,
+// which transforms, uploads and actions write through. The warehouse is created and synced with the
+// writer, as on every other server, so a server that will not take the writable connection still
+// writes through the default one, and only the tests it refuses fail. A database update starts no
+// sync.
 async function separateWarehouseLogins(client: Transport, warehouseDbId: number): Promise<void> {
   try {
     await client.requestRaw(`/api/database/${warehouseDbId}`, {
@@ -493,7 +496,7 @@ async function separateWarehouseLogins(client: Transport, warehouseDbId: number)
 }
 
 // The logins live in the app DB, so a snapshot captured before the bootstrap separated them restores
-// a warehouse every data test is refused on. Nothing has run yet, so the live server still holds what
+// a warehouse an action test is refused on. Nothing has run yet, so the live server still holds what
 // the snapshot does.
 async function reportSnapshotWarehouseLogins(
   client: Transport,
