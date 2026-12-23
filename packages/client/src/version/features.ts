@@ -182,9 +182,9 @@ export const FEATURE_RULES = {
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
-  // Saved data tests and test fixtures are graph nodes, and `dependents_count` counts them; a 66
-  // patch release may carry it too.
-  dataTestDependencyGraph: { since: 67 },
+  // Saved data tests and test fixtures are graph nodes, and `dependents_count` counts them. 66.1.2
+  // is the first release with them; this major-only rule also covers 66.0 to 66.1.1, which lack them.
+  dataTestDependencyGraph: { since: 66 },
   // From v66 no database stands in for the saved questions.
   savedQuestionsDatabase: { since: 58, until: 65 },
   // A database can be made a stub, which keeps its tables and the content on them and loses its

@@ -365,16 +365,16 @@ describe("dependency resource wire requests", () => {
 });
 
 describe("dependency readers on a server whose graph holds data tests", () => {
-  const V66_SERVER = createServerProfile({
+  const V65_SERVER = createServerProfile({
     edition: "ee",
-    version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+    version: { kind: "release", tag: "v1.65.8", major: 65, patch: 8 },
     date: null,
     hash: null,
     tokenFeatures: { dependencies: true },
   });
 
   const NEEDS_DATA_TEST_GRAPH =
-    "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.";
+    "This operation requires Metabase v66+ (this server is v1.65.8). Upgrade Metabase to use it.";
 
   const TESTED_TRANSFORM = {
     id: 2,
@@ -489,8 +489,8 @@ describe("dependency readers on a server whose graph holds data tests", () => {
 
   it("explains an older server's refusal of a data test as the entity, naming the feature", async () => {
     const { mb } = clientOver(
-      [jsonResponse({ errors: { type: "invalid type" } }, 400), probeResponse(V66_SERVER)],
-      V66_SERVER,
+      [jsonResponse({ errors: { type: "invalid type" } }, 400), probeResponse(V65_SERVER)],
+      V65_SERVER,
     );
 
     const error = await thrownBy(() => mb.dependency.dependents("transform-test", 11));
@@ -503,9 +503,9 @@ describe("dependency readers on a server whose graph holds data tests", () => {
       reason: "version-too-old",
       detail: NEEDS_DATA_TEST_GRAPH,
       feature: "dataTestDependencyGraph",
-      since: 67,
+      since: 66,
       tokenFeature: null,
-      serverVersion: "v1.66.0",
+      serverVersion: "v1.65.8",
     });
   });
 
@@ -513,9 +513,9 @@ describe("dependency readers on a server whose graph holds data tests", () => {
     const { mb } = clientOver(
       [
         jsonResponse({ errors: { "dependent-types": "invalid type" } }, 400),
-        probeResponse(V66_SERVER),
+        probeResponse(V65_SERVER),
       ],
-      V66_SERVER,
+      V65_SERVER,
     );
 
     const error = await thrownBy(() =>
@@ -530,8 +530,8 @@ describe("dependency readers on a server whose graph holds data tests", () => {
 
   it("explains an older server's refusal of a card test in a types filter, naming the feature", async () => {
     const { mb } = clientOver(
-      [jsonResponse({ errors: { types: "invalid type" } }, 400), probeResponse(V66_SERVER)],
-      V66_SERVER,
+      [jsonResponse({ errors: { types: "invalid type" } }, 400), probeResponse(V65_SERVER)],
+      V65_SERVER,
     );
 
     const error = await thrownBy(() =>
@@ -546,8 +546,8 @@ describe("dependency readers on a server whose graph holds data tests", () => {
 
   it("leaves an older server's refusal of a card in a types filter as its own error", async () => {
     const { mb } = clientOver(
-      [jsonResponse({ errors: { types: "invalid type" } }, 400), probeResponse(V66_SERVER)],
-      V66_SERVER,
+      [jsonResponse({ errors: { types: "invalid type" } }, 400), probeResponse(V65_SERVER)],
+      V65_SERVER,
     );
 
     const error = await thrownBy(() =>
