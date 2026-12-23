@@ -52,7 +52,7 @@ The file runs to thousands of lines. Every table, field, segment, measure and me
 
 ## Know the data first
 
-- Before planning, read each table once with a read-only `mb query` of MBQL, its field ids from `src/metabase.schema.ts`: each date column's `min` and `max`, and each name column's `distinct` against `count`. The read is for planning only (which grain fits the span, which names repeat, which tables are empty); the app reads its own dates live, as the next line says.
+- Before planning, read each table once with a read-only `mb query` of MBQL, its field ids from `src/metabase.schema.ts`: each date column's `min` and `max`, and each name column's `distinct` against `count`. The read is for planning only (which grain fits the span, which names repeat, which tables are empty); the app reads its own dates live, from a question for the date column's `max` (`data-app-filters`, _Date ranges_).
 - Anchor every window to the data's last date with `completeWindow` from `src/kit/periods.ts`, never to today: the data may end months ago, and `time-interval` or "last 30 days" then returns nothing.
 - When the data stops before today, treat its last date as today: count an age, a lateness or a status such as "not started" from that date, never from the clock.
 - Trends start and end at complete periods: a partial first or last month plots as a cliff.
