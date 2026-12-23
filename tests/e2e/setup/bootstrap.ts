@@ -71,6 +71,12 @@ const SYNC_MIN_TABLES = 5;
 const BACKFILL_TIMEOUT_MS = 120_000;
 const BACKFILL_POLL_INTERVAL_MS = 1000;
 const DEPENDENCY_JOB_KEY = "metabase.task.dependency-backfill.job";
+// From 65 a write triggers the dependency job through a queue the server flushes every second, so
+// the job must read idle across more than that.
+const DEPENDENCY_IDLE_SPAN_MS = 1000;
+// A trigger due later than this is a retry backoff of 60 to 64, tens of minutes ahead, not a run at
+// the snapshot.
+const DEPENDENCY_DUE_HORIZON_MS = 60_000;
 const SEARCH_INDEX_TIMEOUT_MS = 15_000;
 const SEARCH_REINDEX_TIMEOUT_MS = 90_000;
 const SEARCH_POLL_INTERVAL_MS = 500;
@@ -112,8 +118,11 @@ const ApiKeyResponse = z.object({ unmasked_key: z.string() }).loose();
 const AdminUserResponse = z.object({ personal_collection_id: z.number().int().positive() }).loose();
 const EntityWithIdResponse = z.object({ id: z.number() }).loose();
 const BackfillStatusResponse = z.object({ complete: z.boolean() }).loose();
+const QuartzTrigger = z.object({ "next-fire-time": z.iso.datetime().nullable() }).loose();
 const TaskInfoResponse = z
-  .object({ jobs: z.array(z.object({ key: z.string(), triggers: z.array(z.unknown()) }).loose()) })
+  .object({
+    jobs: z.array(z.object({ key: z.string(), triggers: z.array(QuartzTrigger) }).loose()),
+  })
   .loose();
 const DatabaseLoginResponse = z.object({ details: z.object({ user: z.string() }).loose() }).loose();
 const FieldMeta = z.object({ id: z.number().int(), name: z.string() }).loose();
@@ -217,10 +226,10 @@ async function main(): Promise<void> {
   const limitedKeyUser = await limitedClient.requestParsed(CurrentUser, "/api/user/current");
   await assertLimitedKeyCannotQueryOrdersCard(limitedClient, seeded.ordersCardId);
 
+  await waitForSearchIndex(client, adminPersonalCollectionId);
   if (createServerProfile(server).features.dependencyAsyncBackfill) {
     await waitForDependencyBackfill(client);
   }
-  await waitForSearchIndex(client, adminPersonalCollectionId);
   await captureSnapshot(client);
 
   await writeStoredBootstrap({
@@ -917,41 +926,47 @@ async function waitForSearchIndex(client: Transport, personalCollectionId: numbe
   }
 }
 
-// Whether any entity awaits the dependency backfill, and how many runs of its job are pending or
-// running.
-interface BackfillProgress {
-  complete: boolean;
-  jobTriggers: number;
-}
-
 // The dependency graph is filled by a Quartz job whose state lives in the app DB. A snapshot taken
 // while the job still owes the seed and the Usage analytics content its first pass restores that
-// debt before every test. `complete` turns true while the job's last run still executes, and that
-// run schedules one more a second later. The job disallows concurrent runs, so Quartz keeps a running
-// one's fired trigger in the app DB: a snapshot taken then restores it before every test, Quartz
-// holds every later run behind it, and a fresh entity's edge never lands. A job with no trigger left
-// runs nothing.
+// debt before every test. The job disallows concurrent runs, so Quartz keeps a running one's fired
+// trigger in the app DB: a snapshot taken then restores it before every test, Quartz holds every later
+// run behind it, and a fresh entity's edge never lands. `complete` can turn true while a run still
+// executes, and from 65 that run schedules one more a second later. So the wait also needs no run of
+// the job due, on reads more than `DEPENDENCY_IDLE_SPAN_MS` apart, and runs directly before the
+// snapshot. A write between its last read and the snapshot can still start a run.
 async function waitForDependencyBackfill(client: Transport): Promise<void> {
+  let idleSinceMs: number | null = null;
+  const idleForMs = async (): Promise<number> => {
+    const idle = await dependencyJobIdle(client);
+    const nowMs = performance.now();
+    idleSinceMs = idle ? (idleSinceMs ?? nowMs) : null;
+    return idleSinceMs === null ? 0 : nowMs - idleSinceMs;
+  };
   await waitFor(
-    `the dependency backfill to complete and its job ${DEPENDENCY_JOB_KEY} to have no trigger left`,
-    () => backfillProgress(client),
-    (progress) => progress.complete && progress.jobTriggers === 0,
+    `the dependency backfill to complete with no run of ${DEPENDENCY_JOB_KEY} due, for over ${DEPENDENCY_IDLE_SPAN_MS}ms`,
+    idleForMs,
+    (ms) => ms > DEPENDENCY_IDLE_SPAN_MS,
     { intervalMs: BACKFILL_POLL_INTERVAL_MS, timeoutMs: BACKFILL_TIMEOUT_MS },
   );
 }
 
-// The job is read after the status, so a write that reopens the backfill in between shows as a trigger.
-// Quartz deletes the job along with its last trigger, so an absent job has none.
-async function backfillProgress(client: Transport): Promise<BackfillProgress> {
+// Quartz deletes the job along with its last trigger, so an absent job has no run due. A trigger with
+// no next fire time is running.
+async function dependencyJobIdle(client: Transport): Promise<boolean> {
   const status = await client.requestParsed(
     BackfillStatusResponse,
     "/api/ee/dependencies/backfill-status",
   );
   const tasks = await client.requestParsed(TaskInfoResponse, "/api/task/info");
-  const triggers = tasks.jobs
+  const dueByMs = Date.now() + DEPENDENCY_DUE_HORIZON_MS;
+  const due = tasks.jobs
     .filter((job) => job.key === DEPENDENCY_JOB_KEY)
-    .flatMap((job) => job.triggers);
-  return { complete: status.complete, jobTriggers: triggers.length };
+    .flatMap((job) => job.triggers)
+    .filter((trigger) => {
+      const fireTime = trigger["next-fire-time"];
+      return fireTime === null || Date.parse(fireTime) < dueByMs;
+    });
+  return status.complete && due.length === 0;
 }
 
 const WAREHOUSE_TABLE_NAMES = {
