@@ -209,7 +209,7 @@ response:
 ## What the checks refuse
 
 - `mb serialization lint --folder .` checks each file's keys and types, and that each entity ID it names exists: a key an HTTP action can't have, a missing `http_action`, or a subcollection that isn't there. It reads the `http_action` map as any JSON.
-- `mb serialization normalize` rewrites each file it gets as Metabase writes it, so the next export changes nothing. Give it only the files you wrote: it rewrites any other it gets too.
+- `mb serialization normalize` rewrites each file it gets as Metabase writes it, so the next export changes nothing. By default give it the files the task changes; give it all of `collections/data_actions` or `services` only when the task covers every action or service, telling the user first that other files change.
 - `mb http-action test --file <file> --params '<json>'` checks the `http_action` map as an import does, against the service on the instance, and calls it.
 - An import refuses what the test refuses, with the message `The HTTP action "<name>" is invalid: <path>: <message>; ...`. Every message: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
 
