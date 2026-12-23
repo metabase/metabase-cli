@@ -4,7 +4,7 @@
  * and @theme below maps shadcn's color names onto them.
  *
  * Tailwind's own reset (preflight) is left out, because the SDK's components share the page.
- * The reset below is scoped to the app's root and stops at a Metabase chart.
+ * The reset below is scoped to the app's root and stops at Metabase's own components.
  */
 @layer theme, base, components, utilities;
 
@@ -121,39 +121,39 @@
 }
 
 @layer base {
-  :where([data-app-root]) :where(*):not(:where([data-metabase] *)),
-  :where([data-app-root]) :where(*):not(:where([data-metabase] *))::before,
-  :where([data-app-root]) :where(*):not(:where([data-metabase] *))::after {
+  :where([data-app-root]) :where(*):not(:where(.mb-wrapper *)),
+  :where([data-app-root]) :where(*):not(:where(.mb-wrapper *))::before,
+  :where([data-app-root]) :where(*):not(:where(.mb-wrapper *))::after {
     border: 0 solid var(--app-border);
   }
 
-  :where([data-app-root]) :where(button, input, select, textarea):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(button, input, select, textarea):not(:where(.mb-wrapper *)) {
     margin: 0;
     padding: 0;
     background: transparent;
   }
 
-  :where([data-app-root]) :where(button, [role="button"]):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(button, [role="button"]):not(:where(.mb-wrapper *)) {
     cursor: pointer;
   }
 
-  :where([data-app-root]) :where(table):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(table):not(:where(.mb-wrapper *)) {
     border-collapse: collapse;
     text-indent: 0;
   }
 
-  :where([data-app-root]) :where(th):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(th):not(:where(.mb-wrapper *)) {
     font-weight: inherit;
     text-align: inherit;
   }
 
-  :where([data-app-root]) :where(ol, ul, menu):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(ol, ul, menu):not(:where(.mb-wrapper *)) {
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  :where([data-app-root]) :where(a):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(a):not(:where(.mb-wrapper *)) {
     color: inherit;
     text-decoration: inherit;
   }
