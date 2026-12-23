@@ -129,7 +129,7 @@ Group `2` is Administrators. Never print `.env.local`. Delete the key at handoff
 
 ### The diagnostics feed
 
-Sandbox blocks, failed queries and uncaught errors never reach the terminal. With a preview tab open, read them from the feed, in the app:
+Sandbox blocks, failed queries and uncaught errors never reach the terminal. With a preview tab open, read them from the feed, in the app's folder, where the preview writes `.dev-url`:
 
 ```bash
 curl -s "$(cat .dev-url)__data-app/diagnostics?startEventId=0"
