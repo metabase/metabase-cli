@@ -131,10 +131,20 @@ function unsendableCause(codeUnit: number, sent: string, sentIndex: number): str
   return keptBefore && keptAfter ? LINE_BREAK_CAUSE : null;
 }
 
-export function assertCredentialHeaderSafe(credential: TransportCredential): void {
+// The first character of a credential no header can carry, named without quoting the credential.
+export interface UnsendableCharacter {
+  field: string;
+  index: number;
+  codePoint: string;
+  cause: string;
+}
+
+export function findUnsendableCharacter(
+  credential: TransportCredential,
+): UnsendableCharacter | null {
   const secret = headerBearingSecret(credential);
   if (secret === null) {
-    return;
+    return null;
   }
   const { field, value, prefix } = secret;
   const sent = prefix + value;
@@ -142,12 +152,22 @@ export function assertCredentialHeaderSafe(credential: TransportCredential): voi
     const codeUnit = value.charCodeAt(index);
     const cause = unsendableCause(codeUnit, sent, prefix.length + index);
     if (cause !== null) {
-      const codePoint = codeUnit.toString(16).toUpperCase().padStart(4, "0");
-      throw new ConfigError(
-        `Credential field "${field}" has a character at index ${index} (U+${codePoint}) that cannot be sent in an HTTP header. ${cause}`,
-      );
+      const codePoint = `U+${codeUnit.toString(16).toUpperCase().padStart(4, "0")}`;
+      return { field, index, codePoint, cause };
     }
   }
+  return null;
+}
+
+export function assertCredentialHeaderSafe(credential: TransportCredential): void {
+  const unsendable = findUnsendableCharacter(credential);
+  if (unsendable === null) {
+    return;
+  }
+  const { field, index, codePoint, cause } = unsendable;
+  throw new ConfigError(
+    `Credential field "${field}" has a character at index ${index} (${codePoint}) that cannot be sent in an HTTP header. ${cause}`,
+  );
 }
 
 export function credentialSecrets(credential: TransportCredential): string[] {

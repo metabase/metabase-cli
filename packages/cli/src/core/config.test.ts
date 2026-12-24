@@ -7,11 +7,13 @@ const hoisted = vi.hoisted<{
   controls: { broken: boolean };
   refreshError: Error | null;
   refreshUrls: string[];
+  refreshOverHttp: boolean;
 }>(() => ({
   store: new Map<string, string>(),
   controls: { broken: false },
   refreshError: null,
   refreshUrls: [],
+  refreshOverHttp: false,
 }));
 
 vi.mock("@napi-rs/keyring", async () => {
@@ -19,12 +21,18 @@ vi.mock("@napi-rs/keyring", async () => {
   return createKeyringMockModule(hoisted);
 });
 
-vi.mock("@metabase/client/auth/oauth-session", () => ({
+vi.mock("@metabase/client/auth/oauth-session", async (importOriginal) => ({
   refreshOAuthCredential: async (
     url: string,
     credential: OAuthCredential,
+    nowMs: number,
+    userAgent: string,
   ): Promise<OAuthCredential> => {
     hoisted.refreshUrls.push(url);
+    if (hoisted.refreshOverHttp) {
+      const original = await importOriginal<typeof OAuthSession>();
+      return original.refreshOAuthCredential(url, credential, nowMs, userAgent);
+    }
     if (hoisted.refreshError !== null) {
       throw hoisted.refreshError;
     }
@@ -39,7 +47,9 @@ vi.mock("@metabase/client/auth/oauth-session", () => ({
 }));
 
 import type { OAuthCredential } from "@metabase/client/auth/credential";
+import type * as OAuthSession from "@metabase/client/auth/oauth-session";
 import { ConfigError } from "@metabase/client/errors";
+import { captureFetch, jsonResponse } from "@metabase/client/testing/fetch-capture";
 
 import {
   profilesFilePath,
@@ -716,6 +726,40 @@ describe("resolveConfig OAuth credentials", () => {
       );
     } finally {
       hoisted.refreshError = null;
+    }
+  });
+
+  it("createCredentialRefresher refuses a refreshed token no header can carry, keeps the stored credential and adds a re-login hint", async () => {
+    await writeOAuthProfile("https://oauth.example.com", STORED_OAUTH, "oauthp");
+    hoisted.refreshOverHttp = true;
+    const tokenEndpoint = captureFetch([
+      jsonResponse({
+        issuer: "https://oauth.example.com",
+        authorization_endpoint: "https://oauth.example.com/oauth/authorize",
+        token_endpoint: "https://oauth.example.com/oauth/token",
+      }),
+      jsonResponse({
+        access_token: "SEC\nRET",
+        token_type: "Bearer",
+        expires_in: 3600,
+        refresh_token: "ref-2",
+      }),
+    ]);
+    vi.stubGlobal("fetch", tokenEndpoint.fetch);
+    try {
+      const refresh = createCredentialRefresher("oauthp");
+      const error = await refresh().catch((caught: unknown) => caught);
+      const stored = await readProfileCredential("oauthp");
+      expect(stored).toEqual({ url: "https://oauth.example.com", credential: STORED_OAUTH });
+      assert(error instanceof CodedConfigError, "expected CodedConfigError");
+      expect({ code: error.code, message: error.message }).toEqual({
+        code: "auth.not-logged-in",
+        message:
+          "OAuth token refresh returned an access token with a character at index 3 (U+000A) that cannot be sent in an HTTP header — run `mb auth login --profile oauthp` to log in again",
+      });
+    } finally {
+      hoisted.refreshOverHttp = false;
+      vi.unstubAllGlobals();
     }
   });
 

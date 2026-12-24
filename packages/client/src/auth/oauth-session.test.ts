@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
+import { ConfigError } from "../errors";
 import {
   captureFetch,
   jsonResponse,
@@ -60,6 +61,34 @@ describe("refreshOAuthCredential", () => {
       clientId: "client-1",
     });
   });
+
+  it.each([
+    ["a line break", "SEC\nRET", "U+000A"],
+    ["a control character", "SEC\u001BRET", "U+001B"],
+  ])(
+    "refuses an access token holding %s, without quoting it",
+    async (_case, accessToken, codePoint) => {
+      installFetch([
+        jsonResponse(METADATA),
+        jsonResponse({
+          access_token: accessToken,
+          token_type: "Bearer",
+          expires_in: 3600,
+          refresh_token: "ref-2",
+        }),
+      ]);
+      const error = await refreshOAuthCredential(
+        "https://m.example.com",
+        CREDENTIAL,
+        NOW,
+        TEST_USER_AGENT,
+      ).catch((caught: unknown) => caught);
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe(
+        `OAuth token refresh returned an access token with a character at index 3 (${codePoint}) that cannot be sent in an HTTP header`,
+      );
+    },
+  );
 
   it("retains the current refresh token when the endpoint omits one", async () => {
     installFetch([
