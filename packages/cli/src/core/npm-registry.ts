@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  ConfigError,
   errorMessage,
   MetabaseError,
   NetworkError,
@@ -10,6 +11,7 @@ import {
 import { networkErrorKind } from "@metabase/client/http/errors";
 import { parseJsonResult } from "@metabase/client/json";
 import { combineAborts, throwIfAborted } from "@metabase/client/signal";
+import { normalizeUrl } from "@metabase/client/url";
 
 import { SemverString } from "./semver";
 
@@ -133,10 +135,23 @@ function parseDistTags(text: string, url: string): NpmDistTags {
 }
 
 function buildDistTagsUrl(registry: string, packageName: string): string {
-  const base = registry.replace(/\/+$/, "");
+  const base = registryBase(registry);
   // npm convention: keep `@` literal in the scope, encode only the `/` separator.
   const encoded = packageName.replace("/", "%2F");
   return `${base}/-/package/${encoded}/dist-tags`;
+}
+
+// The client's refusal quotes no part of the URL, which may hold a password, and opens with "URL",
+// which alone would read as the Metabase URL's.
+function registryBase(registry: string): string {
+  try {
+    return normalizeUrl(registry);
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      throw new ConfigError(`npm registry ${error.message}`);
+    }
+    throw error;
+  }
 }
 
 async function readErrorBody(response: Response): Promise<string | null> {

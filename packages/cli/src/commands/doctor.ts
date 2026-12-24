@@ -147,6 +147,7 @@ async function lookUpRelease(registry: string | undefined): Promise<ReleaseLooku
     return { kind: "found", latest: tags.latest };
   } catch (error) {
     if (
+      error instanceof ConfigError ||
       error instanceof NetworkError ||
       error instanceof TimeoutError ||
       error instanceof NpmRegistryError ||

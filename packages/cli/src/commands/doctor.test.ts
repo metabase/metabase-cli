@@ -245,6 +245,25 @@ describe("doctor command", () => {
     });
   });
 
+  it("reports the release as unknown for a --registry that doesn't parse, quoting none of it", async () => {
+    useApiKeyFromEnv();
+    stubFetch(metabase(LICENSED_66));
+
+    await runCommand(doctorCommand, {
+      rawArgs: ["--json", "--registry", "http://ada:hun/ter two@reg.example.invalid"],
+    });
+
+    expect(row(parseJson(stdout, DoctorReport), "cli-version")).toEqual({
+      check: "cli-version",
+      status: "skipped",
+      detail: "npm registry URL must have a valid host and port",
+      fix: null,
+    });
+    for (const part of ["hun", "ter two"]) {
+      expect(stdout + stderr).not.toContain(part);
+    }
+  });
+
   it("quotes no URL secret the server's answer holds", async () => {
     useApiKeyFromEnv();
     const message = "Sign in at https://ada:hunter2@sso.example.com/cb?token=t0k3n first.";

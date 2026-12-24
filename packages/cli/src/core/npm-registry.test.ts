@@ -1,6 +1,11 @@
 import { assert, describe, expect, it } from "vitest";
 
-import { NetworkError, ResponseShapeError, TimeoutError } from "@metabase/client/errors";
+import {
+  ConfigError,
+  NetworkError,
+  ResponseShapeError,
+  TimeoutError,
+} from "@metabase/client/errors";
 
 import { fetchNpmDistTags, NpmRegistryError } from "./npm-registry";
 
@@ -104,6 +109,55 @@ describe("fetchNpmDistTags", () => {
     });
     expect(calls[0]?.url).toBe("http://localhost:1234/-/package/@metabase%2Fcli/dist-tags");
   });
+
+  it("keeps a registry's userinfo and path in the URL it requests", async () => {
+    const { fetchImpl, calls } = makeFetch(
+      new Response(JSON.stringify({ latest: "0.1.2" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    await fetchNpmDistTags("@metabase/cli", {
+      fetchImpl,
+      userAgent: CALLER_USER_AGENT,
+      registry: "https://ada:hunter2@npm.example.com/api/npm/public//",
+    });
+    expect(calls.map((call) => call.url)).toEqual([
+      "https://ada:hunter2@npm.example.com/api/npm/public/-/package/@metabase%2Fcli/dist-tags",
+    ]);
+  });
+
+  it.each([
+    [
+      "whose host and port don't parse",
+      "http://ada:hun/ter two@reg.example.invalid",
+      "npm registry URL must have a valid host and port",
+    ],
+    [
+      "with no scheme",
+      "ada:hunter2@reg.example.invalid",
+      "npm registry URL must start with http:// or https://",
+    ],
+  ])(
+    "refuses a registry URL %s, quoting none of it and requesting nothing",
+    async (_case, registry, message) => {
+      const { fetchImpl, calls } = makeFetch(new TypeError("Failed to parse URL"));
+      const error = await fetchNpmDistTags("@metabase/cli", {
+        fetchImpl,
+        userAgent: CALLER_USER_AGENT,
+        registry,
+      }).then(
+        () => null,
+        (thrown: unknown) => thrown,
+      );
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect({ message: error.message, detail: error.developerDetail, calls }).toEqual({
+        message,
+        detail: null,
+        calls: [],
+      });
+    },
+  );
 
   it("URL-encodes the scope separator only (keeps @ literal)", async () => {
     const { fetchImpl, calls } = makeFetch(
