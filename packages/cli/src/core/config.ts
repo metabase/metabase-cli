@@ -193,7 +193,7 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
   }
 
   const normalizedUrl = normalizeUrl(url.value);
-  const connectsToRecordUrl = record !== null && normalizeUrl(record.url) === normalizedUrl;
+  const connectsToRecordUrl = record !== null && serverUrlKey(record.url) === normalizedUrl;
   const storedWorktree = connectsToRecordUrl ? record.worktree : null;
   const worktree = resolveWorktree(flags.worktree, profile, storedWorktree);
   // OAuth credentials are always loaded from a stored profile, so stored?.url is the issuer the
@@ -210,11 +210,26 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
   };
 }
 
+// The form two URLs naming one server share, for finding what a profile holds for a URL. `null` for a
+// URL the client refuses, which names no server, so a lookup by it misses rather than failing.
+export function serverUrlKey(url: string): string | null {
+  try {
+    return normalizeUrl(url);
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 // The URL alone, by the same precedence as `resolveConfig`, for a command that only names the
 // server, as a link does: it reads no credential, so it never refreshes one over the network. It
 // is the base every request goes below, so a path appended to it never lands inside a query or a
 // fragment. A link shows the host, so a URL whose password would stand there is refused, judged
-// before the query and fragment are dropped, as they may hold the rest of it.
+// before the query and fragment are dropped, as they may hold the rest of it. The `@` check reads
+// only positions, so it runs before the client parses the URL: where the start of the password reads
+// as a port, that parse refuses the URL without naming the `@`.
 export async function resolveServerUrl(flags: UrlFlags): Promise<string> {
   const profile = resolveProfileName(flags.profile);
   const env = readEnvCredentials();
@@ -225,15 +240,14 @@ export async function resolveServerUrl(flags: UrlFlags): Promise<string> {
       `No Metabase URL for profile "${profile}". Run \`mb auth login --profile ${profile}\`, set ${ENV_URL}, or pass --url.`,
     );
   }
-  const normalized = normalizeUrl(url.value);
-  const refusal = atPastHostRefusal(normalized);
+  const refusal = atPastHostRefusal(url.value);
   if (refusal !== null) {
     throw new CodedConfigError(
       "usage.invalid-value",
       `the Metabase URL is not a valid URL: ${refusal}`,
     );
   }
-  return requestBase(normalized);
+  return requestBase(normalizeUrl(url.value));
 }
 
 // A stored OAuth credential's bearer/refresh tokens are bound to the issuer that minted them.

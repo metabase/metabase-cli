@@ -391,6 +391,53 @@ describe("doctor command", () => {
     ]);
   });
 
+  it("skips the server check, and fails the credential, for a key with a line break inside it, sending nothing and quoting none of it", async () => {
+    process.env["MB_URL"] = URL_BASE;
+    process.env["MB_API_KEY"] = "mb_doctor_head\ndoctor_tail";
+    const sent = stubFetch(metabase(LICENSED_66));
+
+    const report = await runDoctor();
+
+    expect([
+      row(report, "server"),
+      row(report, "credential"),
+      row(report, "server-version"),
+      row(report, "premium-features"),
+      process.exitCode,
+    ]).toEqual([
+      {
+        check: "server",
+        status: "skipped",
+        detail: "the credential can't be sent, so no request was made",
+        fix: null,
+      },
+      {
+        check: "credential",
+        status: "fail",
+        detail:
+          'Credential field "apiKey" has a character at index 14 (U+000A) that cannot be sent in an HTTP header. Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.',
+        fix: "Set MB_API_KEY to a key the server accepts.",
+      },
+      {
+        check: "server-version",
+        status: "skipped",
+        detail: "the credential check failed",
+        fix: null,
+      },
+      {
+        check: "premium-features",
+        status: "skipped",
+        detail: "the credential check failed",
+        fix: null,
+      },
+      1,
+    ]);
+    expect(sent.filter((request) => request.path.startsWith("/api/"))).toEqual([]);
+    for (const part of ["doctor_head", "doctor_tail"]) {
+      expect(stdout + stderr).not.toContain(part);
+    }
+  });
+
   it("reports a worktree on a server without the remote_sync license as unsupported, without asking for it", async () => {
     useApiKeyFromEnv();
     // Such a server refuses every request that names a worktree, its properties read included.

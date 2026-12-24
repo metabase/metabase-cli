@@ -75,6 +75,28 @@ describe("readCachedServerProfile", () => {
     });
   });
 
+  it("misses, naming the URL as given, for an MB_URL the client refuses", async () => {
+    await seedProbedProfile("staging", probeAt(61));
+    process.env["MB_URL"] = "http://exa mple.com";
+
+    expect(await readCachedServerProfile("staging")).toEqual({
+      kind: "other-url",
+      url: "http://exa mple.com",
+    });
+  });
+
+  it("misses for a flag's URL when the record's own URL is one the client refuses", async () => {
+    await seedProbedProfile("staging", probeAt(61), {
+      url: "http://exa mple.com",
+      apiKey: "secret-key",
+    });
+
+    expect(await readCachedServerProfile("staging", "https://other.example.com/")).toEqual({
+      kind: "other-url",
+      url: "https://other.example.com",
+    });
+  });
+
   it("names the URL a flag points the profile at, over the environment", async () => {
     await seedProbedProfile("staging", probeAt(61));
     process.env["MB_URL"] = "http://127.0.0.1:1/";

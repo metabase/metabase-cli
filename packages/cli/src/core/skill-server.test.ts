@@ -277,7 +277,9 @@ describe("the skills probe", () => {
 
     const run = await runSkills(skillsGetCommand, ["gamma", "--json"]);
 
-    expect(run.stderr.text()).toBe(`${UNFILTERED_PREFIX}MB_URL is not a valid URL: Invalid URL\n`);
+    expect(run.stderr.text()).toBe(
+      `${UNFILTERED_PREFIX}MB_URL is not a valid URL: URL must have a valid host and port\n`,
+    );
     expect(run.exitCode).toBe(0);
     expect(run.stdout.parse(SkillGetEnvelope)).toEqual(UNFILTERED_GAMMA);
     expect(probe.calls).toEqual([]);

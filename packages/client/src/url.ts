@@ -16,7 +16,21 @@ export function normalizeUrl(input: string): string {
   if (!/^https?:\/\//i.test(trimmed)) {
     throw new ConfigError("URL must start with http:// or https://");
   }
+  // The message quotes no part of the URL, which may hold a password: a URL that does not parse
+  // cannot be masked reliably. Not `URL.canParse`: in Node 22, after a few thousand calls in one
+  // process it answers false for a valid host holding a non-ASCII letter that `new URL` parses.
+  if (parseUrl(trimmed) === null) {
+    throw new ConfigError("URL must have a valid host and port");
+  }
   return trimmed;
+}
+
+function parseUrl(text: string): URL | null {
+  try {
+    return new URL(text);
+  } catch {
+    return null;
+  }
 }
 
 // The URL every request goes below: the configured one without its query or fragment. A path

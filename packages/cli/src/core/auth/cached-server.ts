@@ -1,7 +1,6 @@
-import { normalizeUrl } from "@metabase/client/url";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 
-import { readEnvCredentials } from "../config";
+import { readEnvCredentials, serverUrlKey } from "../config";
 import type { ProfileLastProbe } from "./profile-record";
 import { readProfileRecord } from "./storage";
 
@@ -48,7 +47,7 @@ async function lookupCachedProbe(
   if (record.lastProbe === null) {
     return { kind: "never-probed" };
   }
-  if (url !== null && normalizeUrl(record.url) !== url) {
+  if (url !== null && serverUrlKey(record.url) !== url) {
     return { kind: "other-url", url };
   }
   return { kind: "found", probe: record.lastProbe };
@@ -68,7 +67,12 @@ export async function readCachedServerProfile(
   urlFlag?: string,
 ): Promise<CachedServerProfile> {
   const url = urlFlag ?? readEnvCredentials().url;
-  const hit = await lookupCachedProbe(profileName, url === null ? null : normalizeUrl(url));
+  const key = url === null ? null : serverUrlKey(url);
+  // A URL the client refuses names no server, so no profile's probe describes it.
+  if (url !== null && key === null) {
+    return { kind: "other-url", url };
+  }
+  const hit = await lookupCachedProbe(profileName, key);
   if (hit.kind !== "found") {
     return hit;
   }

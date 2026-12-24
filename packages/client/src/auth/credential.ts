@@ -71,22 +71,37 @@ export function credentialAuthHeader(credential: TransportCredential): AuthHeade
 // sent at all. Without this check the first request dies inside `Headers.set` with a bare TypeError
 // that names an index into a value it does not name, outside the taxonomy a caller catches.
 const MAX_HEADER_CODE_UNIT = 0xff;
+const LATIN1_CAUSE =
+  "Header values are limited to Latin-1; a smart quote, ellipsis, or dash substituted during copy-paste is the usual cause.";
+
+// `Headers` strips HTTP whitespace from both ends of a value, so a line break there is never sent.
+// A line break inside the value, or a NUL anywhere, makes `Headers.set` throw a TypeError that
+// quotes the whole value, the secret with it.
+const NOT_HTTP_WHITESPACE = /[^\t\n\r ]/;
+const NUL = 0x00;
+const LINE_FEED = 0x0a;
+const CARRIAGE_RETURN = 0x0d;
+const LINE_BREAK_CAUSE =
+  "Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.";
+const NUL_CAUSE = "Header values cannot hold a NUL character.";
 
 interface CredentialSecret {
   field: string;
   value: string;
+  // What the header value carries before the secret.
+  prefix: string;
 }
 
 function headerBearingSecret(credential: TransportCredential): CredentialSecret | null {
   switch (credential.kind) {
     case "apiKey": {
-      return { field: "apiKey", value: credential.apiKey };
+      return { field: "apiKey", value: credential.apiKey, prefix: "" };
     }
     case "oauth": {
-      return { field: "accessToken", value: credential.accessToken };
+      return { field: "accessToken", value: credential.accessToken, prefix: BEARER_PREFIX };
     }
     case "session": {
-      return { field: "sessionId", value: credential.sessionId };
+      return { field: "sessionId", value: credential.sessionId, prefix: "" };
     }
     case "anonymous": {
       return null;
@@ -94,19 +109,35 @@ function headerBearingSecret(credential: TransportCredential): CredentialSecret 
   }
 }
 
+function unsendableCause(codeUnit: number, sent: string, sentIndex: number): string | null {
+  if (codeUnit > MAX_HEADER_CODE_UNIT) {
+    return LATIN1_CAUSE;
+  }
+  if (codeUnit === NUL) {
+    return NUL_CAUSE;
+  }
+  if (codeUnit !== LINE_FEED && codeUnit !== CARRIAGE_RETURN) {
+    return null;
+  }
+  const keptBefore = NOT_HTTP_WHITESPACE.test(sent.slice(0, sentIndex));
+  const keptAfter = NOT_HTTP_WHITESPACE.test(sent.slice(sentIndex + 1));
+  return keptBefore && keptAfter ? LINE_BREAK_CAUSE : null;
+}
+
 export function assertCredentialHeaderSafe(credential: TransportCredential): void {
   const secret = headerBearingSecret(credential);
   if (secret === null) {
     return;
   }
-  const { field, value } = secret;
+  const { field, value, prefix } = secret;
+  const sent = prefix + value;
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index);
-    if (codeUnit > MAX_HEADER_CODE_UNIT) {
+    const cause = unsendableCause(codeUnit, sent, prefix.length + index);
+    if (cause !== null) {
       const codePoint = codeUnit.toString(16).toUpperCase().padStart(4, "0");
       throw new ConfigError(
-        `Credential field "${field}" has a character at index ${index} (U+${codePoint}) that cannot be sent in an HTTP header. ` +
-          "Header values are limited to Latin-1; a smart quote, ellipsis, or dash substituted during copy-paste is the usual cause.",
+        `Credential field "${field}" has a character at index ${index} (U+${codePoint}) that cannot be sent in an HTTP header. ${cause}`,
       );
     }
   }
