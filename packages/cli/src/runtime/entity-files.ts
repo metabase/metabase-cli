@@ -51,10 +51,18 @@ const SerializedEntity = z
   .object({ "serdes/meta": z.array(z.object({ model: z.string() }).loose()).min(1) })
   .loose();
 
-async function yamlFilesUnder(dir: string): Promise<string[]> {
+// The names an author may give a YAML file, which Metabase reads only as `.yaml`.
+const YAML_LIKE_NAME = /\.ya?ml$/i;
+
+type NameTest = (entry: string) => boolean;
+
+const isYamlName: NameTest = (entry) => entry.endsWith(YAML_EXTENSION);
+const isYamlLikeName: NameTest = (entry) => YAML_LIKE_NAME.test(entry);
+
+async function filesUnder(dir: string, isNamed: NameTest): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true });
   return entries
-    .filter((entry) => entry.endsWith(YAML_EXTENSION))
+    .filter(isNamed)
     .filter((entry) => !entry.split(sep).includes(DEPENDENCIES_DIR))
     .filter((entry) => !basename(entry).startsWith(DOTFILE_PREFIX))
     .map((entry) => join(dir, entry));
@@ -65,9 +73,20 @@ async function yamlFilesUnder(dir: string): Promise<string[]> {
  * sorted, each once.
  */
 export async function listYamlFiles(paths: readonly string[]): Promise<string[]> {
+  return await listFiles(paths, isYamlName);
+}
+
+/**
+ * As `listYamlFiles`, with the names that end in `.yml`, or in `.yaml` in another letter case, too.
+ */
+export async function listYamlLikeFiles(paths: readonly string[]): Promise<string[]> {
+  return await listFiles(paths, isYamlLikeName);
+}
+
+async function listFiles(paths: readonly string[], isNamed: NameTest): Promise<string[]> {
   const files = new Set<string>();
   for (const path of paths) {
-    const found = (await statPath(path)).isDirectory() ? await yamlFilesUnder(path) : [path];
+    const found = (await statPath(path)).isDirectory() ? await filesUnder(path, isNamed) : [path];
     for (const file of found) {
       files.add(file);
     }
@@ -138,7 +157,7 @@ function resolvedPath(path: string): string {
 // `path`, inside `root` or the root itself, from the root: `/`-separated, and "" for the root. An
 // absolute path can reach the root through a symbolic link (on macOS, /tmp is /private/tmp), so
 // one that seems outside it is compared again by real paths.
-function pathFromRoot(root: string, path: string): string {
+export function pathFromRoot(root: string, path: string): string {
   let fromRoot = relative(root, resolve(root, path));
   if (isOutside(fromRoot) && isAbsolute(path)) {
     fromRoot = relative(realpathSync(root), resolvedPath(path));

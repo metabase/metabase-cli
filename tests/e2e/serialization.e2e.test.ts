@@ -12,7 +12,7 @@ import { SerializationImportResult } from "../../packages/cli/src/commands/seria
 import { readBootstrap, readBootstrapSync, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
-import { requireSeeded, requireServer } from "./server-gate";
+import { requireSeeded, requireServer, requireServerWithout } from "./server-gate";
 
 const LANE = "serialization › import lints the files, imports them, then lints the instance";
 
@@ -42,13 +42,27 @@ async function reportsEntityFiles(): Promise<boolean> {
   }
 }
 
+// Probed only for a lane the server's features let through: a server without the serialization
+// feature can answer the setting read with an error the probe doesn't expect.
+let entityFilesProbe: Promise<boolean> | null = null;
+function entityFilesReported(): Promise<boolean> {
+  entityFilesProbe ??= reportsEntityFiles();
+  return entityFilesProbe;
+}
+
+const NO_ENTITY_FILES_REASON =
+  "this server doesn't report its entity files (the serialization-entity-files setting), so it predates the serialization lint";
+
 const skipReason =
   requireServer(LANE, ["serializationLint", "lintReport"]) ??
-  requireSeeded(
-    LANE,
-    await reportsEntityFiles(),
-    "this server doesn't report its entity files (the serialization-entity-files setting), so it predates the serialization lint",
-  );
+  requireSeeded(LANE, await entityFilesReported(), NO_ENTITY_FILES_REASON);
+
+const TEST_LANE = "serialization › test on a server without ad hoc runs";
+
+const testSkipReason =
+  requireServer(TEST_LANE, ["serializationLint"]) ??
+  requireServerWithout(TEST_LANE, ["dataTestAdhoc"]) ??
+  requireSeeded(TEST_LANE, await entityFilesReported(), NO_ENTITY_FILES_REASON);
 
 const BROKEN_FILE = "collections/main/broken.yaml";
 
@@ -179,5 +193,40 @@ describe.skipIf(skipReason !== null)("serialization import", () => {
       lint: PASSED_INSTANCE_LINT,
     });
     expect(await collectionStatus(entityId)).toBe("ok");
+  });
+});
+
+// A transform test as Metabase's export writes it, of the transform with `transformId`.
+function transformTestFile(entityId: string, transformId: string): string {
+  return [
+    "name: keeps every row",
+    `entity_id: ${entityId}`,
+    `transform_id: ${transformId}`,
+    "inputs:",
+    "- {table: {schema: public, name: orders}, format: sql, sql: SELECT 1 AS id}",
+    "expectations:",
+    "- {type: empty, name: no rows, sql: SELECT 1 WHERE 1 = 0}",
+    "serdes/meta:",
+    "- model: TransformTest",
+    "",
+  ].join("\n");
+}
+
+describe.skipIf(testSkipReason !== null)("serialization test", () => {
+  beforeAll(async () => {
+    bootstrap = await readBootstrap();
+  });
+
+  it("refuses the run as a capability this server lacks, never running a test", async () => {
+    const root = await repository({
+      "collections/main/transforms/orders/keeps.yaml": transformTestFile(nanoId(), nanoId()),
+    });
+
+    const result = await mb(["serialization", "test", "--folder", "collections", "--json"], root);
+
+    expect(result.exitCode).toBe(2);
+    expect(cliErrorCategory(result.stderr)).toBe("capability");
+    expect(cliErrorMessage(result.stderr)).toContain("This operation requires Metabase v67+");
+    expect(result.stdout).toBe("");
   });
 });

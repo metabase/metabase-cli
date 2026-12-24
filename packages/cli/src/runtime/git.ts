@@ -245,6 +245,15 @@ export function diffNameStatus(
   return git(repo, ["diff", "--name-status", "-z", "-M", from, to], signal);
 }
 
+// The tracked files that differ between `from` and the work tree.
+export function diffNameStatusToWorkTree(
+  repo: string,
+  from: string,
+  signal: AbortSignal,
+): Promise<string> {
+  return git(repo, ["diff", "--name-status", "-z", "-M", from], signal);
+}
+
 export function statusPorcelain(repo: string, signal: AbortSignal): Promise<string> {
   return git(repo, ["status", "--porcelain", "-z", "--untracked-files=all"], signal);
 }
