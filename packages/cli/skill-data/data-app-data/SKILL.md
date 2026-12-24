@@ -91,6 +91,13 @@ export const latestReviews = defineQuery({
 ```
 
 - `source` is a table of `src/metabase.schema.ts`; `aggregations`, `breakouts`, `filters`, `orderBys`, `limit` and `fields` (the columns to keep) take its fields, its segments and measures, and the file's metrics as aggregations (`aggregations: [revenue]`). A field that isn't the table's, or an operator its type doesn't take, fails to compile.
+- Another table's field comes through a foreign key of `source`, a field whose metadata line says `"semanticType": "type/FK"`: pass the other table's field without its `tableId`, with the key's `fieldId` as `sourceFieldId`. Passed whole, it fails to run ("must belong to source table").
+
+  ```ts
+  const { tableId: _categoryTable, ...category } = products.fields.category;
+  const productCategory = { ...category, sourceFieldId: orders.fields.productId.fieldId };
+  ```
+
 - The export's name is the question's name in Metabase, as written (`customerList`).
 - Each `entityId` comes from `mb nano-id` (`mb nano-id --count <n>` for several), never invented or copied. Keep an export's `entityId` when you edit it: a new one replaces the question with another.
 
