@@ -140,11 +140,11 @@ export const FEATURE_RULES = {
   // them refuses that format with a 400.
   dataTestFixtures: { since: 66, tokenFeature: "transforms-testing" },
   testSuites: { since: 66, tokenFeature: "transforms-testing" },
-  // Every data test needs a writable connection that differs from the default one on its database
+  // An action test needs a writable connection that differs from the default one on its database
   // and, where the driver lists table privileges, a default login that may change no table. A test
   // read in full carries `database_refusal`, and a transform or action test `can_run`. 66.1 is the
   // first release with these checks; the 66.0 betas, which this major-only rule also covers, lack
-  // them.
+  // them. 66.1 to 66.3 ask the same of every other type of data test.
   dataTestsNeedWritableConnection: { since: 66, tokenFeature: "transforms-testing" },
   // A test whose transform does not run is refused with `transform-failed`; later servers say
   // `query-failed`.

@@ -14,6 +14,7 @@ import {
   TestSuiteCompact,
   TestSuiteRun,
   type TestSuiteCreateInput,
+  type TestSuiteMember,
   type TestSuiteMemberStatus,
   type TestSuiteRunEntry,
   type TestSuiteUpdateInput,
@@ -30,7 +31,7 @@ import { listEnvelopeSchema } from "../../packages/cli/src/output/types";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { PAID_ORDERS, PAID_ORDER_ROWS, paidOrdersTest } from "./card-test-fixtures";
-import { neverRunReadKeys } from "./data-test-cli";
+import { neverRunReadKeys, whenSent } from "./data-test-cli";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
 import {
@@ -39,7 +40,6 @@ import {
   requireServerWithout,
   DOWNGRADE_REMEDY,
 } from "./server-gate";
-import { updateWarehouse } from "./warehouse-connections";
 
 let bootstrap: E2EBootstrap;
 const tempDirs: string[] = [];
@@ -276,8 +276,15 @@ function memberRef(test: CardTest, position: number): object {
   return { test_type: "card", test_entity_id: test.entity_id, position };
 }
 
-function readableMember(test: CardTest, position: number): object {
-  return { ...memberRef(test, position), status: "readable", test_id: test.id, name: test.name };
+// `shown` is the members as this server showed them before, which tells the keys it sends.
+function readableMembers(tests: CardTest[], shown: TestSuiteMember[]): object[] {
+  return tests.map((test, position) => ({
+    ...memberRef(test, position),
+    status: "readable",
+    test_id: test.id,
+    name: test.name,
+    subject_id: whenSent(shown[position]?.["subject_id"], test.card_id),
+  }));
 }
 
 interface PaidOrdersFindings {
@@ -423,20 +430,22 @@ describe.skipIf(testSuitesSkipReason !== null)(
         id: expect.any(Number),
         name: "nightly",
         description: "orders checks",
-        members: [readableMember(first, 0)],
+        members: readableMembers([first], created.members),
       });
 
       const got = await mb(["test-suite", "get", "--id", String(created.id), "--full", "--json"]);
       expect(got.exitCode, got.stderr).toBe(0);
-      expect(parseJson(got.stdout, TestSuite)).toEqual({
+      const full = parseJson(got.stdout, TestSuite);
+      expect(full).toEqual({
         id: created.id,
         entity_id: expect.any(String),
         name: "nightly",
         description: "orders checks",
         creator_id: first.creator_id,
-        members: [readableMember(first, 0)],
+        members: readableMembers([first], created.members),
         created_at: expect.any(String),
         updated_at: expect.any(String),
+        last_run: whenSent(full["last_run"], null),
       });
 
       const updated = await updateSuite(created.id, {
@@ -447,11 +456,12 @@ describe.skipIf(testSuitesSkipReason !== null)(
         ],
       });
       expect(updated.exitCode, updated.stderr).toBe(0);
-      expect(parseJson(updated.stdout, TestSuiteCompact)).toEqual({
+      const replaced = parseJson(updated.stdout, TestSuiteCompact);
+      expect(replaced).toEqual({
         id: created.id,
         name: "hourly",
         description: "orders checks",
-        members: [readableMember(second, 0), readableMember(first, 1)],
+        members: readableMembers([second, first], replaced.members),
       });
 
       const listed = await mb(["test-suite", "list", "--json"]);
@@ -462,7 +472,7 @@ describe.skipIf(testSuitesSkipReason !== null)(
             id: created.id,
             name: "hourly",
             description: "orders checks",
-            members: [readableMember(second, 0), readableMember(first, 1)],
+            members: readableMembers([second, first], replaced.members),
           },
         ],
         returned: 1,
@@ -567,107 +577,6 @@ describe.skipIf(testSuitesSkipReason !== null)(
       expect(parseJson(kept.stdout, DATA_TEST_SCHEMAS.card)).toEqual({
         ...test,
         ...neverRunReadKeys("card"),
-      });
-    });
-  },
-);
-
-const noWritableConnectionSkipReason = requireServer(
-  "test › database without a writable connection",
-  ["testSuites", "dataTestsNeedWritableConnection"],
-);
-
-const NO_WRITABLE_CONNECTION = "Data tests on this database require a writable connection.";
-const NO_WRITABLE_CONNECTION_CODE = "card-test.shared-write-login";
-
-// The refusal a test read in full carries for the warehouse without its writable connection.
-function noWritableConnectionRefusal(): object {
-  return {
-    message: NO_WRITABLE_CONNECTION,
-    error_code: NO_WRITABLE_CONNECTION_CODE,
-    database_id: SEEDED.warehouseDbId,
-  };
-}
-
-// Every test opens on a warehouse with a writable connection, so a test saved there stays saved
-// once the connection is dropped, as it does when an admin drops it.
-describe.skipIf(noWritableConnectionSkipReason !== null)(
-  "test e2e on a database without a writable connection",
-  () => {
-    async function dropWritableConnection(): Promise<void> {
-      await updateWarehouse(bootstrap, { write_data_details: null });
-    }
-
-    it("reads a test in full as one that cannot run, with the refusal every run of it gets", async () => {
-      const test = await createCardTest("two paid", PAID_ORDERS);
-      await dropWritableConnection();
-
-      const got = await mb(["test", "get", "--id", `card-test:${test.id}`, "--full", "--json"]);
-
-      expect(got.exitCode, got.stderr).toBe(0);
-      expect(parseJson(got.stdout, DATA_TEST_SCHEMAS.card)).toEqual({
-        ...test,
-        last_run: null,
-        can_run: false,
-        database_refusal: noWritableConnectionRefusal(),
-      });
-    });
-
-    it("refuses a run with the server's message", async () => {
-      const test = await createCardTest("two paid", PAID_ORDERS);
-      await dropWritableConnection();
-
-      const run = await mb(["test", "run", "--id", `card-test:${test.id}`, "--json"]);
-
-      expect(run.exitCode).toBe(1);
-      expect(cliErrorCategory(run.stderr)).toBe("http");
-      expect(cliErrorMessage(run.stderr)).toBe(NO_WRITABLE_CONNECTION);
-    });
-
-    it("refuses an update to what a test checks with the server's message", async () => {
-      const test = await createCardTest("two paid", PAID_ORDERS);
-      await dropWritableConnection();
-
-      const update = await mb([
-        "test",
-        "update",
-        "--id",
-        `card-test:${test.id}`,
-        "--body",
-        JSON.stringify({ expectations: paidOrdersTest(test.name, PAID_ORDERS + 1).expectations }),
-        "--json",
-      ]);
-
-      expect(update.exitCode).toBe(1);
-      expect(cliErrorCategory(update.stderr)).toBe("http");
-      expect(cliErrorMessage(update.stderr)).toBe(NO_WRITABLE_CONNECTION);
-    });
-
-    it("reports a suite member as refused, with the code and message its own run gets", async () => {
-      const test = await createCardTest("two paid", PAID_ORDERS);
-      const suite = await createSuite({
-        name: "orders",
-        members: [{ test_type: "card", test_id: test.id }],
-      });
-      await dropWritableConnection();
-
-      const run = await mb(["test-suite", "run", "--id", String(suite.id), "--json"]);
-
-      expect(run.exitCode).toBe(1);
-      expect(cliErrorMessage(run.stderr)).toBe(`test suite ${suite.id} failed`);
-      expect(parseJson(run.stdout, TestSuiteRun)).toEqual({
-        id: expect.any(Number),
-        suite_id: suite.id,
-        status: "failed",
-        members: [
-          {
-            ...memberRef(test, 0),
-            test_id: test.id,
-            name: test.name,
-            status: "refused",
-            error: { error_code: NO_WRITABLE_CONNECTION_CODE, message: NO_WRITABLE_CONNECTION },
-          },
-        ],
       });
     });
   },
