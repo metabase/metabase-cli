@@ -435,8 +435,8 @@ export function keychainCheck(call: KeyringCall, holder: CredentialHolder): Doct
 }
 
 // A credential the client won't send fails before any request. Otherwise only a 401 to the user
-// read refuses the credential, or a refresh that couldn't renew an OAuth grant, which ends as
-// `auth.not-logged-in`. A failed properties read counts only once the user read succeeded.
+// read refuses the credential, or a refresh that couldn't renew an OAuth grant. A failed properties
+// read counts only once the user read succeeded.
 export function serverOutcome(found: ConfigFound, verification: Verification): ServerOutcome {
   const { url } = found;
   if (verification.ok) {
@@ -450,7 +450,7 @@ export function serverOutcome(found: ConfigFound, verification: Verification): S
   if (verification.which === "server") {
     return { kind: "properties-unread", url, message };
   }
-  if (verification.kind === "auth" || verification.code === "auth.not-logged-in") {
+  if (verification.kind === "auth") {
     return { kind: "rejected", url, message, credentialSource, server: verification.server };
   }
   return { kind: "unreached", url, code: verification.code, message, server: verification.server };

@@ -2,9 +2,9 @@ import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { z, ZodType } from "zod";
 
-import type { Credential } from "@metabase/client/auth/credential";
+import type { Credential, OAuthCredential } from "@metabase/client/auth/credential";
 import { parseJson } from "@metabase/client/json";
-import { captureFetch } from "@metabase/client/testing/fetch-capture";
+import { captureFetch, jsonResponse } from "@metabase/client/testing/fetch-capture";
 import type { ServerInfo } from "@metabase/client/version/probe";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import { createServerProfile } from "@metabase/client/version/profile";
@@ -49,7 +49,7 @@ vi.mock("../../core/auth/verify", async (importOriginal) => {
 });
 
 import authListCommand, { AuthProfileListEnvelope } from "./list";
-import { writeProfile, readProfileRecord } from "../../core/auth/storage";
+import { readProfileRecord, writeOAuthProfile, writeProfile } from "../../core/auth/storage";
 import { setupTempConfigHome, type TempConfigHome } from "../../core/auth/temp-config-home";
 import { captureWrites } from "../../output/write-capture";
 
@@ -77,6 +77,13 @@ function captureStdout(): CapturedStdout {
 type AuthProfileEntry = z.infer<typeof AuthProfileListEnvelope>["data"][number];
 
 const PROBED_AT = "2026-03-04T05:06:07.000Z";
+const OAUTH: OAuthCredential = {
+  kind: "oauth",
+  accessToken: "acc-1",
+  refreshToken: "ref-1",
+  expiresAt: "2099-01-01T00:00:00.000Z",
+  clientId: "c1",
+};
 const LATER = "2026-03-04T06:00:00.000Z";
 
 function successServer(): ServerInfo {
@@ -287,6 +294,50 @@ describe("auth list command", () => {
     expect(stderr.join("")).toContain(
       'bad: Credential field "apiKey" has a character at index 6 (U+000A) that cannot be sent in an HTTP header. Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause. Run `mb auth login --profile bad` to update the token.',
     );
+  });
+
+  it("lists a profile whose refresh the server refuses as auth-failed, naming the login once", async () => {
+    const capture = captureStdout();
+    const stderr = captureWrites(process.stderr);
+    vi.stubGlobal(
+      "fetch",
+      captureFetch([
+        jsonResponse("Unauthenticated", 401),
+        jsonResponse("Unauthenticated", 401),
+        jsonResponse({
+          issuer: "https://m.example.com",
+          authorization_endpoint: "https://m.example.com/oauth/authorize",
+          token_endpoint: "https://m.example.com/oauth/token",
+        }),
+        jsonResponse({ error: "invalid_grant" }, 400),
+      ]).fetch,
+    );
+    hoisted.verify.unmocked.add("acc-1");
+    await writeOAuthProfile("https://m.example.com", OAUTH, "revoked");
+
+    await runCommand(authListCommand, { rawArgs: ["--json"] });
+
+    const reason =
+      "OAuth token refresh failed (400): invalid_grant — run `mb auth login --profile revoked` to log in again";
+    expect(capture.parse(AuthProfileListEnvelope).data).toEqual([
+      {
+        profile: "revoked",
+        url: "https://m.example.com",
+        method: "oauth",
+        authenticated: false,
+        status: "auth-failed",
+        user: null,
+        version: null,
+        edition: null,
+        skew: null,
+        knownRange: KNOWN_RANGE,
+        tokenFeatures: null,
+        features: null,
+        lastProbedAt: null,
+        lastFailure: { at: PROBED_AT, kind: "auth", reason },
+      },
+    ]);
+    expect(stderr.join("")).toBe(`revoked: ${reason}.\n`);
   });
 
   it("lists a profile whose stored URL the client cannot send as a server error", async () => {

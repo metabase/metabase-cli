@@ -364,6 +364,22 @@ describe("resolveConfig", () => {
     );
   });
 
+  it("names the login command once for a lastFailure reason that already names it", async () => {
+    await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" }, "lost");
+    await writeProbeFailure("lost", {
+      kind: "auth",
+      reason:
+        "OAuth token refresh failed (400): invalid_grant — run `mb auth login --profile lost` to log in again",
+    });
+    hoisted.store.delete("metabase-cli:profile:lost:apiKey");
+
+    const error = await resolveConfig({ profile: "lost" }).catch((thrown: unknown) => thrown);
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      'Not authenticated for profile "lost". Run `mb auth login`, set MB_URL/MB_API_KEY, or pass --url/--api-key. profile "lost" last verify failed: OAuth token refresh failed (400): invalid_grant — run `mb auth login --profile lost` to log in again.',
+    );
+  });
+
   it("omits the lastFailure hint after a successful re-probe clears the failure", async () => {
     await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" }, "recovers");
     await writeProbeFailure("recovers", {

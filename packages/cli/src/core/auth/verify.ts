@@ -184,7 +184,9 @@ function failure(error: unknown, which: VerifyWhich, server: ServerInfo | null):
     };
   }
   if (error instanceof MetabaseError) {
-    return { ok: false, which, kind: "server", code, message: error.userMessage, server };
+    // A grant the server won't renew ends as this code, and a new login is its remedy too.
+    const kind = code === "auth.not-logged-in" ? "auth" : "server";
+    return { ok: false, which, kind, code, message: error.userMessage, server };
   }
   return { ok: false, which, kind: "server", code, message: errorMessage(error), server };
 }

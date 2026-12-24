@@ -395,7 +395,7 @@ describe("doctor checks", () => {
       "OAuth token refresh failed (400): invalid_grant — run `mb auth login --profile default` to log in again";
     const outcome = failedWith({
       which: "user",
-      kind: "server",
+      kind: "auth",
       code: "auth.not-logged-in",
       message,
     });
