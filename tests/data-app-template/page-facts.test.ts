@@ -443,6 +443,19 @@ describe("collectFacts' card space", () => {
     ]);
   });
 
+  it("passes sparse-card on a page notice that is its own card, and names its load error in chart-error", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div role="alert" style="border-top-left-radius: 8px; border-radius: 8px; background-color: rgb(244, 244, 242)" data-box="1184 60 128 176">
+        <span data-box="220 20 144 196">The deliveries didn’t load.</span><button data-box="90 32 380 190">Try again</button>
+      </div>
+    </div>`;
+    expect([messagesOf("sparse-card"), messagesOf("chart-error")]).toEqual([
+      [],
+      ['The page shows "didn\'t load".'],
+    ]);
+  });
+
   it("reads a rounded box bordered all round as a card, and not a badge or a link drawn the same", () => {
     layOut();
     const drawn =
