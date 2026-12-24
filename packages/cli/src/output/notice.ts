@@ -1,3 +1,4 @@
+import { reloginAdvice, withoutFinalPeriod } from "../core/failure-reason";
 import { maskUrlUserinfo } from "../core/userinfo";
 import { clearProgressLine } from "./progress";
 import { printableLines } from "./table";
@@ -23,11 +24,7 @@ export function preflightUncheckedNotice(reason: string): string {
 }
 
 export function reloginNotice(profile: string, reason: string): string {
-  return `${profile}: ${withoutFinalPeriod(reason)}. Run \`mb auth login --profile ${profile}\` to update the token.`;
-}
-
-function withoutFinalPeriod(text: string): string {
-  return text.endsWith(".") ? text.slice(0, -1) : text;
+  return `${profile}: ${reloginAdvice(profile, reason)}`;
 }
 
 const LIST_TRUNCATION_REMEDY = "narrow the selection or raise --max-bytes";

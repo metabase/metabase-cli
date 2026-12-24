@@ -22,6 +22,7 @@ import {
   writeOAuthProfile,
 } from "./auth/storage";
 import { ENV_API_KEY, ENV_PROFILE, ENV_URL, ENV_WORKTREE_ID, readEnv } from "./env";
+import { reloginAdvice } from "./failure-reason";
 import { atPastHostRefusal } from "./userinfo";
 
 type ValueSource = "flag" | "env" | "stored";
@@ -376,7 +377,7 @@ async function failureHintForProfile(profile: string): Promise<string> {
   if (record.lastProbe !== null && record.lastProbe.at >= record.lastFailure.at) {
     return "";
   }
-  return ` profile "${profile}" last verify failed: ${record.lastFailure.reason}. Run \`mb auth login --profile ${profile}\` to update the token.`;
+  return ` profile "${profile}" last verify failed: ${reloginAdvice(profile, record.lastFailure.reason)}`;
 }
 
 function resolveUrl(

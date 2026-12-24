@@ -339,6 +339,21 @@ describe("resolveConfig", () => {
     );
   });
 
+  it("ends a lastFailure reason that is itself a sentence with one period", async () => {
+    await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" }, "lost");
+    await writeProbeFailure("lost", {
+      kind: "auth",
+      reason: "A value pasted across two lines is the usual cause.",
+    });
+    hoisted.store.delete("metabase-cli:profile:lost:apiKey");
+
+    const error = await resolveConfig({ profile: "lost" }).catch((thrown: unknown) => thrown);
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      'Not authenticated for profile "lost". Run `mb auth login`, set MB_URL/MB_API_KEY, or pass --url/--api-key. profile "lost" last verify failed: A value pasted across two lines is the usual cause. Run `mb auth login --profile lost` to update the token.',
+    );
+  });
+
   it("omits the lastFailure hint after a successful re-probe clears the failure", async () => {
     await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" }, "recovers");
     await writeProbeFailure("recovers", {
