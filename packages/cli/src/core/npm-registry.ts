@@ -11,7 +11,7 @@ import {
 import { networkErrorKind } from "@metabase/client/http/errors";
 import { parseJsonResult } from "@metabase/client/json";
 import { combineAborts, throwIfAborted } from "@metabase/client/signal";
-import { normalizeUrl } from "@metabase/client/url";
+import { maskUserinfo, normalizeUrl } from "@metabase/client/url";
 
 import { SemverString } from "./semver";
 
@@ -75,6 +75,9 @@ export async function fetchNpmDistTags(
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch.bind(globalThis);
   const url = buildDistTagsUrl(registry, packageName);
+  // What an error shows. The output's own masking finds where a quoted URL ends by its first space,
+  // which a password may hold, so a URL is masked while it is still whole.
+  const shownUrl = maskUserinfo(url);
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const combined = combineAborts(timeoutSignal, opts.signal);
   // The signal also cuts off the body, so a read that fails after the headers fails as the request.
@@ -84,14 +87,16 @@ export async function fetchNpmDistTags(
       return new TimeoutError(`npm registry request timed out after ${timeoutMs}ms`, {
         kind: "http",
         method: "GET",
-        url,
+        url: shownUrl,
         timeoutMs,
       });
     }
-    const cause = errorMessage(error);
+    // The runtime's own message can quote the URL it was handed. Replaced through a function, so a
+    // `$&` in the URL is kept as written, not read as a pattern.
+    const cause = errorMessage(error).replaceAll(url, () => shownUrl);
     return new NetworkError(`could not reach npm registry: ${cause}`, networkErrorKind(error), {
       method: "GET",
-      url,
+      url: shownUrl,
       cause,
     });
   };
@@ -110,7 +115,7 @@ export async function fetchNpmDistTags(
   if (!response.ok) {
     throw new NpmRegistryError({
       status: response.status,
-      url,
+      url: shownUrl,
       rawBody: await readErrorBody(response),
     });
   }
@@ -121,17 +126,21 @@ export async function fetchNpmDistTags(
   } catch (error) {
     throw requestFailure(error);
   }
-  return parseDistTags(text, url);
+  return parseDistTags(text, shownUrl);
 }
 
 // An answer that is not the dist-tags document comes from whatever answers at the registry URL, a
 // proxy, a captive portal or a wrong `--registry`, so it is the answer's fault, not the call's.
-function parseDistTags(text: string, url: string): NpmDistTags {
-  const parsed = parseJsonResult(text, NpmDistTags, { source: url });
+function parseDistTags(text: string, shownUrl: string): NpmDistTags {
+  const parsed = parseJsonResult(text, NpmDistTags, { source: shownUrl });
   if (parsed.ok) {
     return parsed.value;
   }
-  throw new ResponseShapeError(parsed.error.message, { kind: "decoded", source: url, value: null });
+  throw new ResponseShapeError(parsed.error.message, {
+    kind: "decoded",
+    source: shownUrl,
+    value: null,
+  });
 }
 
 function buildDistTagsUrl(registry: string, packageName: string): string {
