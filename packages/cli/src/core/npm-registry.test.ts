@@ -7,13 +7,14 @@ import {
   TimeoutError,
 } from "@metabase/client/errors";
 
-import { type FetchDistTagsOptions, fetchNpmDistTags, NpmRegistryError } from "./npm-registry";
+import { fetchNpmDistTags, NpmRegistryError } from "./npm-registry";
 
 interface FakeCall {
   url: string;
   headers: Record<string, string>;
 }
 
+// Refuses a URL holding userinfo, as fetch does.
 function makeFetch(response: Response | Promise<Response> | Error): {
   fetchImpl: typeof fetch;
   calls: FakeCall[];
@@ -21,7 +22,7 @@ function makeFetch(response: Response | Promise<Response> | Error): {
   const calls: FakeCall[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     calls.push({
-      url: typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
+      url: new Request(input).url,
       headers: headersToRecord(init?.headers),
     });
     if (response instanceof Error) {
@@ -70,24 +71,8 @@ const pendingAbortFetch: typeof fetch = (_input, init) =>
   });
 
 const CALLER_USER_AGENT = "metabase-cli/9.9.9";
-
-// Its password, `12/ter two`, holds an unencoded `/`, so the URL parses with `ada` as its host.
-const PASSWORD_REGISTRY = "http://ada:12/ter two@127.0.0.1:1";
-const PASSWORD_URL = `${PASSWORD_REGISTRY}/-/package/@metabase%2Fcli/dist-tags`;
-const MASKED_URL = "http://***@127.0.0.1:1/-/package/@metabase%2Fcli/dist-tags";
-
-async function failureOf(
-  options: Pick<FetchDistTagsOptions, "fetchImpl" | "timeoutMs">,
-): Promise<unknown> {
-  return fetchNpmDistTags("@metabase/cli", {
-    ...options,
-    userAgent: CALLER_USER_AGENT,
-    registry: PASSWORD_REGISTRY,
-  }).then(
-    () => null,
-    (thrown: unknown) => thrown,
-  );
-}
+const AT_REFUSAL =
+  "npm registry URL is not valid: an `@` follows its host, as when a password holds an unencoded `/`, `?` or `#`.";
 
 describe("fetchNpmDistTags", () => {
   it("hits /-/package/<scope%2Fname>/dist-tags on the default registry", async () => {
@@ -128,27 +113,44 @@ describe("fetchNpmDistTags", () => {
     expect(calls[0]?.url).toBe("http://localhost:1234/-/package/@metabase%2Fcli/dist-tags");
   });
 
-  it("keeps a registry's userinfo and path in the URL it requests", async () => {
-    const { fetchImpl, calls } = makeFetch(
-      new Response(JSON.stringify({ latest: "0.1.2" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
-    await fetchNpmDistTags("@metabase/cli", {
-      fetchImpl,
-      userAgent: CALLER_USER_AGENT,
-      registry: "https://ada:hunter2@npm.example.com/api/npm/public//",
-    });
-    expect(calls.map((call) => call.url)).toEqual([
-      "https://ada:hunter2@npm.example.com/api/npm/public/-/package/@metabase%2Fcli/dist-tags",
-    ]);
+  it.each([
+    [
+      "a port and a path",
+      "http://reg.example.com:4873/api/npm/public//",
+      "http://reg.example.com:4873/api/npm/public",
+    ],
+    [
+      "an encoded `@` in its path",
+      "https://reg.example.com/%40team/",
+      "https://reg.example.com/%40team",
+    ],
+    ["a password", "https://ada:hunter2@reg.example.com/npm/", "https://reg.example.com/npm"],
+    [
+      "a query and a fragment",
+      "https://reg.example.com/npm?token=t0k3n#top",
+      "https://reg.example.com/npm",
+    ],
+  ])("requests, for a registry URL with %s, a URL fetch accepts", async (_case, registry, base) => {
+    const { fetchImpl, calls } = makeFetch(new Response(JSON.stringify({ latest: "0.1.2" })));
+    await fetchNpmDistTags("@metabase/cli", { fetchImpl, userAgent: CALLER_USER_AGENT, registry });
+    expect(calls.map((call) => call.url)).toEqual([`${base}/-/package/@metabase%2Fcli/dist-tags`]);
   });
 
   it.each([
     [
-      "whose host and port don't parse",
+      "whose password makes the port unparseable",
       "http://ada:hun/ter two@reg.example.invalid",
+      AT_REFUSAL,
+    ],
+    [
+      "whose password reads as a port",
+      "http://127.0.0.1:45999/ter two@reg.example.invalid",
+      AT_REFUSAL,
+    ],
+    ["with an `@` in its path", "https://reg.example.invalid/@team", AT_REFUSAL],
+    [
+      "whose port doesn't parse",
+      "http://reg.example.invalid:port",
       "npm registry URL must have a valid host and port",
     ],
     [
@@ -159,7 +161,7 @@ describe("fetchNpmDistTags", () => {
   ])(
     "refuses a registry URL %s, quoting none of it and requesting nothing",
     async (_case, registry, message) => {
-      const { fetchImpl, calls } = makeFetch(new TypeError("Failed to parse URL"));
+      const { fetchImpl, calls } = makeFetch(new Response(JSON.stringify({ latest: "0.1.2" })));
       const error = await fetchNpmDistTags("@metabase/cli", {
         fetchImpl,
         userAgent: CALLER_USER_AGENT,
@@ -285,59 +287,5 @@ describe("fetchNpmDistTags", () => {
     await expect(
       fetchNpmDistTags("@metabase/cli", { fetchImpl, userAgent: CALLER_USER_AGENT }),
     ).rejects.toBeInstanceOf(ResponseShapeError);
-  });
-});
-
-describe("fetchNpmDistTags errors, for a registry URL holding a password", () => {
-  it("masks it in a TimeoutError", async () => {
-    const error = await failureOf({ fetchImpl: pendingAbortFetch, timeoutMs: 5 });
-    assert(error instanceof TimeoutError, "expected TimeoutError");
-    expect({ message: error.message, detail: error.developerDetail }).toEqual({
-      message: "npm registry request timed out after 5ms",
-      detail: { kind: "http", method: "GET", url: MASKED_URL, timeoutMs: 5 },
-    });
-  });
-
-  it("masks it in a NetworkError, and in the runtime's message that quotes the URL it requested", async () => {
-    const { fetchImpl, calls } = makeFetch(new TypeError(`Unable to fetch ${PASSWORD_URL}`));
-    const error = await failureOf({ fetchImpl });
-    assert(error instanceof NetworkError, "expected NetworkError");
-    expect({
-      message: error.message,
-      detail: error.developerDetail,
-      requested: calls.map((call) => call.url),
-    }).toEqual({
-      message: `could not reach npm registry: Unable to fetch ${MASKED_URL}`,
-      detail: { method: "GET", url: MASKED_URL, cause: `Unable to fetch ${MASKED_URL}` },
-      requested: [PASSWORD_URL],
-    });
-  });
-
-  it("masks it in an NpmRegistryError", async () => {
-    const rawBody = JSON.stringify({ error: "Not found" });
-    const { fetchImpl } = makeFetch(new Response(rawBody, { status: 404 }));
-    const error = await failureOf({ fetchImpl });
-    assert(error instanceof NpmRegistryError, "expected NpmRegistryError");
-    expect({ message: error.message, detail: error.developerDetail }).toEqual({
-      message: `npm registry answered HTTP 404 for GET ${MASKED_URL}: Not found`,
-      detail: { status: 404, url: MASKED_URL, rawBody },
-    });
-  });
-
-  it.each([
-    [
-      "isn't JSON",
-      "<html>",
-      `${MASKED_URL}: invalid JSON: Unexpected token '<', "<html>" is not valid JSON`,
-    ],
-    ["isn't dist-tags", "{}", `${MASKED_URL}: value did not match expected schema`],
-  ])("masks it in the ResponseShapeError for an answer that %s", async (_case, body, message) => {
-    const { fetchImpl } = makeFetch(new Response(body, { status: 200 }));
-    const error = await failureOf({ fetchImpl });
-    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
-    expect({ message: error.message, detail: error.developerDetail }).toEqual({
-      message,
-      detail: { kind: "decoded", source: MASKED_URL, value: null },
-    });
   });
 });

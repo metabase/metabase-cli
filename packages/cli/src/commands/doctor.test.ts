@@ -256,7 +256,8 @@ describe("doctor command", () => {
     expect(row(parseJson(stdout, DoctorReport), "cli-version")).toEqual({
       check: "cli-version",
       status: "skipped",
-      detail: "npm registry URL must have a valid host and port",
+      detail:
+        "npm registry URL is not valid: an `@` follows its host, as when a password holds an unencoded `/`, `?` or `#`.",
       fix: null,
     });
     for (const part of ["hun", "ter two"]) {
