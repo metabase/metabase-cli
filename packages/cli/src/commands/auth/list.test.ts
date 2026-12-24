@@ -456,6 +456,18 @@ describe("auth list command", () => {
     },
   );
 
+  it("shows no part of a stored URL's password that reads as a port", async () => {
+    hoisted.verify.results.set("good", successVerify());
+    await writeProfile({ url: "http://ada:12/ss@h.example", apiKey: "good" }, "misread");
+
+    const capture = captureStdout();
+    await runCommand(authListCommand, { rawArgs: ["--json"] });
+
+    expect(capture.parse(AuthProfileListEnvelope).data).toEqual([
+      okEntry("misread", "http://***@h.example"),
+    ]);
+  });
+
   it("probes only the profiles the window displays", async () => {
     hoisted.verify.results.set("k1", successVerify());
     hoisted.verify.results.set("k2", successVerify());

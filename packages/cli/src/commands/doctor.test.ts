@@ -265,6 +265,25 @@ describe("doctor command", () => {
     }
   });
 
+  it("shows no part of a configured URL's password that reads as a port", async () => {
+    process.env["MB_URL"] = "http://ada:12?ss@h.example";
+    process.env["MB_API_KEY"] = "mb_doctor_test_key";
+    stubFetch(metabase(LICENSED_66));
+
+    const report = await runDoctor();
+
+    expect([row(report, "config"), row(report, "server")]).toEqual([
+      {
+        check: "config",
+        status: "ok",
+        detail:
+          'profile "default" (the default), URL http://***@h.example from MB_URL, API key from MB_API_KEY',
+        fix: null,
+      },
+      { check: "server", status: "ok", detail: "reached http://***@h.example", fix: null },
+    ]);
+  });
+
   it("quotes no URL secret the server's answer holds", async () => {
     useApiKeyFromEnv();
     const message = "Sign in at https://ada:hunter2@sso.example.com/cb?token=t0k3n first.";
