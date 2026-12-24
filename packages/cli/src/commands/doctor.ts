@@ -162,8 +162,7 @@ async function lookUpRelease(registry: string | undefined): Promise<ReleaseLooku
 async function lookUpConfig(resolve: () => Promise<ResolvedConfig>): Promise<ConfigLookup> {
   try {
     const config = await resolve();
-    // `requestBase` refuses a URL that doesn't parse with a `ConfigError`, which fails the config
-    // check, and `displayUrl` drops its userinfo.
+    // `displayUrl` drops the URL's userinfo.
     return { kind: "found", config, url: displayUrl(requestBase(config.url)) };
   } catch (error) {
     if (error instanceof ConfigError) {
