@@ -44,6 +44,8 @@ export interface VerifyFailure {
   // Absent only for a failure raised before a request was made.
   endpoint?: string;
   message: string;
+  // What the client refused to send, for a failure raised before any request was made.
+  unsent?: "credential";
   // What the properties read answered when only the user read failed, or `null`.
   server: ServerInfo | null;
 }
@@ -100,6 +102,7 @@ export async function verifyAndProbe(
         kind: "auth",
         code: errorCodeFor(error),
         message: error.userMessage,
+        unsent: "credential",
         server: null,
       };
     }

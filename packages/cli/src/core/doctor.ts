@@ -79,6 +79,7 @@ const UNSET_KEYRING_FIX = `Unset ${ENV_DISABLE_KEYRING}.`;
 const CONFIG_VALUE_FIX = "Correct the value or file the detail names.";
 export const CONFIG_FAILED = "the config check failed";
 const CREDENTIAL_FAILED = "the credential check failed";
+const CREDENTIAL_UNSENT = "the credential can't be sent, so no request was made";
 
 interface ReleaseFound {
   kind: "found";
@@ -169,6 +170,13 @@ interface Rejected {
   server: ServerInfo | null;
 }
 
+// The client refused to send the credential, so the server wasn't asked.
+interface Unsendable {
+  kind: "unsendable";
+  message: string;
+  credentialSource: ConfigSources["credential"];
+}
+
 interface Verified {
   kind: "verified";
   url: string;
@@ -182,6 +190,7 @@ export type ServerOutcome =
   | Unreached
   | PropertiesUnread
   | Rejected
+  | Unsendable
   | RenewalUnsaved
   | Verified;
 
@@ -193,6 +202,7 @@ export const UNVERIFIED_REASON: Readonly<
   unreached: SERVER_FAILED,
   "properties-unread": SERVER_FAILED,
   rejected: CREDENTIAL_FAILED,
+  unsendable: CREDENTIAL_FAILED,
   unsaved: CREDENTIAL_FAILED,
 };
 
@@ -424,20 +434,23 @@ export function keychainCheck(call: KeyringCall, holder: CredentialHolder): Doct
   }
 }
 
-// Only a 401 to the user read refuses the credential, or a refresh that couldn't renew an OAuth
-// grant, which ends as `auth.not-logged-in`. A failed properties read counts only once the user read
-// succeeded.
+// A credential the client won't send fails before any request. Otherwise only a 401 to the user
+// read refuses the credential, or a refresh that couldn't renew an OAuth grant, which ends as
+// `auth.not-logged-in`. A failed properties read counts only once the user read succeeded.
 export function serverOutcome(found: ConfigFound, verification: Verification): ServerOutcome {
   const { url } = found;
   if (verification.ok) {
     return { kind: "verified", url, user: verification.user, server: verification.server };
   }
   const { message } = verification;
+  const credentialSource = found.config.sources.credential;
+  if (verification.unsent === "credential") {
+    return { kind: "unsendable", message, credentialSource };
+  }
   if (verification.which === "server") {
     return { kind: "properties-unread", url, message };
   }
   if (verification.kind === "auth" || verification.code === "auth.not-logged-in") {
-    const credentialSource = found.config.sources.credential;
     return { kind: "rejected", url, message, credentialSource, server: verification.server };
   }
   return { kind: "unreached", url, code: verification.code, message, server: verification.server };
@@ -465,7 +478,9 @@ function serverInfoOrReason(outcome: ServerOutcome): ServerInfo | string {
     case "unreached": {
       return outcome.server ?? UNVERIFIED_REASON[outcome.kind];
     }
-    default: {
+    case "not-contacted":
+    case "properties-unread":
+    case "unsendable": {
       return UNVERIFIED_REASON[outcome.kind];
     }
   }
@@ -475,6 +490,9 @@ export function serverCheck(outcome: ServerOutcome): DoctorCheck {
   switch (outcome.kind) {
     case "not-contacted": {
       return skipped("server", CONFIG_FAILED);
+    }
+    case "unsendable": {
+      return skipped("server", CREDENTIAL_UNSENT);
     }
     case "unreached": {
       return unreachedCheck(outcome);
@@ -514,7 +532,8 @@ export function credentialCheck(outcome: ServerOutcome, login: string): DoctorCh
         "the server accepted it; its user can't be shown, because the server's properties couldn't be read",
       );
     }
-    case "rejected": {
+    case "rejected":
+    case "unsendable": {
       return failed("credential", outcome.message, credentialFix(outcome.credentialSource, login));
     }
     case "unsaved": {

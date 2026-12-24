@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { displayUrl } from "@metabase/client/url";
 import type { ServerInfo } from "@metabase/client/version/probe";
 
 import {
@@ -29,6 +28,7 @@ import { interruptSignal } from "../../runtime/interrupt";
 import { listFlags, outputFlags } from "../flags";
 import {
   renderAuthMethod,
+  renderProfileUrl,
   renderSkew,
   renderTimestamp,
   renderUserRole,
@@ -193,7 +193,7 @@ function projectSuccess(
 ): AuthProfileJson {
   return {
     profile: record.name,
-    url: displayUrl(url),
+    url: renderProfileUrl(url),
     method: profileAuthMethod(record),
     authenticated: true,
     status: "ok",
@@ -208,7 +208,7 @@ function toJson(record: ProfileRecord, status: AuthProfileStatusValue): AuthProf
   const probe = record.lastProbe;
   return {
     profile: record.name,
-    url: displayUrl(record.url),
+    url: renderProfileUrl(record.url),
     method: profileAuthMethod(record),
     authenticated: status === "ok",
     status,

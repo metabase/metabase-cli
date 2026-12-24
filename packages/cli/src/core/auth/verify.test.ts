@@ -136,6 +136,7 @@ describe("verifyAndProbe", () => {
       code: "usage.invalid-value",
       message:
         'Credential field "apiKey" has a character at index 9 (U+000A) that cannot be sent in an HTTP header. Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.',
+      unsent: "credential",
       server: null,
     });
     expect(capture.calls).toEqual([]);

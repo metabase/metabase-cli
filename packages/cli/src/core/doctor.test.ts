@@ -339,6 +339,37 @@ describe("doctor checks", () => {
     ]);
   });
 
+  it("skips the server check, and fails the credential, for a key the client won't send", () => {
+    const message =
+      'Credential field "apiKey" has a character at index 6 (U+000A) that cannot be sent in an HTTP header. Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.';
+    const unsendable = failedWith({
+      which: "user",
+      kind: "auth",
+      code: "usage.invalid-value",
+      message,
+      unsent: "credential",
+    });
+    expect([
+      serverCheck(unsendable),
+      credentialCheck(unsendable, LOGIN),
+      premiumFeaturesCheck(unsendable),
+    ]).toEqual([
+      {
+        check: "server",
+        status: "skipped",
+        detail: "the credential can't be sent, so no request was made",
+        fix: null,
+      },
+      { check: "credential", status: "fail", detail: message, fix: "Run `mb auth login`." },
+      {
+        check: "premium-features",
+        status: "skipped",
+        detail: "the credential check failed",
+        fix: null,
+      },
+    ]);
+  });
+
   it("fixes a refused key from MB_API_KEY or --api-key where it came from, not by logging in", () => {
     expect([
       credentialCheck(failedWith(REVOKED_KEY, "env"), LOGIN),

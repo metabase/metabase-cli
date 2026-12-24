@@ -20,6 +20,7 @@ vi.mock("@napi-rs/keyring", async () => {
 import authStatusCommand, { AuthStatus } from "./status";
 import { writeOAuthProfile, writeProbeResult, writeProfile } from "../../core/auth/storage";
 import { setupTempConfigHome, type TempConfigHome } from "../../core/auth/temp-config-home";
+import { captureWrites } from "../../output/write-capture";
 
 interface CapturedStdout {
   chunks: string[];
@@ -100,6 +101,62 @@ describe("auth status command", () => {
       lastFailure: null,
     });
   });
+
+  // Older logins saved such a URL without parsing it, as one whose password holds an unencoded `?`.
+  it("masks the password of a stored URL that doesn't parse", async () => {
+    await writeProfile({ url: "https://reader:hunt?er2@exa mple.com", apiKey: "secret" });
+    const capture = captureStdout();
+    await runCommand(authStatusCommand, { rawArgs: ["--profile", "default", "--json"] });
+    expect(capture.parse(AuthStatus)).toEqual({
+      profile: "default",
+      present: true,
+      url: "https://***@exa mple.com",
+      method: "apiKey",
+      user: null,
+      version: null,
+      edition: null,
+      skew: null,
+      knownRange: KNOWN_RANGE,
+      tokenFeatures: null,
+      features: null,
+      lastProbedAt: null,
+      lastFailure: null,
+    });
+    for (const part of ["hunt", "er2"]) {
+      expect(capture.chunks.join("")).not.toContain(part);
+    }
+  });
+
+  // None starts with `http://` or `https://`, yet the URL parser reads a password in each.
+  it.each([
+    { stored: "https:/ada:s3cret@mb.example.invalid", shown: "https://mb.example.invalid" },
+    { stored: "https:\\\\ada:s3cret@mb.example.invalid", shown: "https://mb.example.invalid" },
+    { stored: "ftp:ada:s3cret@mb.example.invalid", shown: "ftp://mb.example.invalid" },
+  ])(
+    "shows the stored URL $stored the client refuses as $shown, without its password",
+    async ({ stored, shown }) => {
+      await writeProfile({ url: stored, apiKey: "secret" });
+      const capture = captureStdout();
+      const stderr = captureWrites(process.stderr);
+      await runCommand(authStatusCommand, { rawArgs: ["--profile", "default", "--json"] });
+      expect(capture.parse(AuthStatus)).toEqual({
+        profile: "default",
+        present: true,
+        url: shown,
+        method: "apiKey",
+        user: null,
+        version: null,
+        edition: null,
+        skew: null,
+        knownRange: KNOWN_RANGE,
+        tokenFeatures: null,
+        features: null,
+        lastProbedAt: null,
+        lastFailure: null,
+      });
+      expect(capture.chunks.join("") + stderr.join("")).not.toContain("s3cret");
+    },
+  );
 
   it("reports method=oauth for a profile holding an OAuth credential", async () => {
     await writeOAuthProfile("https://m.example.com", {

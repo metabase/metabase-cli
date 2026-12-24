@@ -323,6 +323,88 @@ describe("auth list command", () => {
     expect(stderr.join("")).toBe("");
   });
 
+  // Older logins saved such a URL without parsing it, as one whose password holds an unencoded `/`.
+  it("lists every profile when one's stored URL doesn't parse, masking that URL's password", async () => {
+    vi.stubGlobal("fetch", captureFetch([]).fetch);
+    hoisted.verify.results.set("good", successVerify());
+    hoisted.verify.unmocked.add("mb_good-key");
+    await writeProfile({ url: "https://good.example.com", apiKey: "good" }, "good");
+    await writeProfile({ url: "http://ada:hunt/er2@exa mple.com", apiKey: "mb_good-key" }, "bad");
+
+    const capture = captureStdout();
+    const stderr = captureWrites(process.stderr);
+    await runCommand(authListCommand, { rawArgs: ["--json"] });
+
+    expect(capture.parse(AuthProfileListEnvelope).data).toEqual([
+      okEntry("good", "https://good.example.com"),
+      {
+        profile: "bad",
+        url: "http://***@exa mple.com",
+        method: "apiKey",
+        authenticated: false,
+        status: "server-error",
+        user: null,
+        version: null,
+        edition: null,
+        skew: null,
+        knownRange: KNOWN_RANGE,
+        tokenFeatures: null,
+        features: null,
+        lastProbedAt: null,
+        lastFailure: {
+          at: PROBED_AT,
+          kind: "server",
+          reason: "URL must have a valid host and port",
+        },
+      },
+    ]);
+    for (const part of ["hunt", "er2"]) {
+      expect(capture.chunks.join("") + stderr.join("")).not.toContain(part);
+    }
+  });
+
+  // None starts with `http://` or `https://`, yet the URL parser reads a password in each.
+  it.each([
+    { stored: "https:/ada:s3cret@mb.example.invalid", shown: "https://mb.example.invalid" },
+    { stored: "https:\\\\ada:s3cret@mb.example.invalid", shown: "https://mb.example.invalid" },
+    { stored: "ftp:ada:s3cret@mb.example.invalid", shown: "ftp://mb.example.invalid" },
+  ])(
+    "shows the stored URL $stored the client refuses as $shown, without its password",
+    async ({ stored, shown }) => {
+      vi.stubGlobal("fetch", captureFetch([]).fetch);
+      hoisted.verify.unmocked.add("mb_good-key");
+      await writeProfile({ url: stored, apiKey: "mb_good-key" }, "bad_url");
+
+      const capture = captureStdout();
+      const stderr = captureWrites(process.stderr);
+      await runCommand(authListCommand, { rawArgs: ["--json"] });
+
+      expect(capture.parse(AuthProfileListEnvelope).data).toEqual([
+        {
+          profile: "bad_url",
+          url: shown,
+          method: "apiKey",
+          authenticated: false,
+          status: "server-error",
+          user: null,
+          version: null,
+          edition: null,
+          skew: null,
+          knownRange: KNOWN_RANGE,
+          tokenFeatures: null,
+          features: null,
+          lastProbedAt: null,
+          lastFailure: {
+            at: PROBED_AT,
+            kind: "server",
+            reason: "URL must start with http:// or https://",
+          },
+        },
+      ]);
+      expect(capture.chunks.join("") + stderr.join("")).not.toContain("s3cret");
+    },
+  );
+
   it("probes only the profiles the window displays", async () => {
     hoisted.verify.results.set("k1", successVerify());
     hoisted.verify.results.set("k2", successVerify());

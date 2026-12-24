@@ -529,6 +529,7 @@ export async function writeProfile(
       removeKeyringEntry(account.profileOAuthAccess(name)),
       removeKeyringEntry(account.profileOAuthRefresh(name)),
     ]);
+    // A failure recorded against the old credential says nothing of this one.
     const updated: ProfileRecord =
       existing === null
         ? {
@@ -540,7 +541,7 @@ export async function writeProfile(
             lastProbe: null,
             lastFailure: null,
           }
-        : { ...existing, url: profile.url, apiKey: inlineApiKey, oauth: null };
+        : { ...existing, url: profile.url, apiKey: inlineApiKey, oauth: null, lastFailure: null };
     await upsertRecord(file, name, updated);
     return location;
   });
@@ -624,10 +625,11 @@ async function writeOAuthRecord(
   };
   // Switching a profile to OAuth clears any prior API key it held.
   flagResidualIfUnconfirmed(existing, "apiKey", [removeKeyringEntry(account.profileApiKey(name))]);
+  // A failure recorded against the old credential says nothing of this one.
   const updated: ProfileRecord =
     existing === null
       ? { name, url, apiKey: null, oauth, worktree: null, lastProbe: null, lastFailure: null }
-      : { ...existing, url, apiKey: null, oauth };
+      : { ...existing, url, apiKey: null, oauth, lastFailure: null };
   await upsertRecord(file, name, updated);
 }
 

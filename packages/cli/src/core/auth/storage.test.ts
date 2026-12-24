@@ -428,6 +428,65 @@ describe("writeProbeResult and writeProbeFailure", () => {
     });
     expect(hoisted.store.get("metabase-cli:profile:p:apiKey")).toBe("k");
   });
+
+  it("writeProfile clears the lastFailure of a profile it rewrites, keeping its lastProbe", async () => {
+    await writeProfile({ url: "https://m.example.com", apiKey: "old" }, "p");
+    await writeProbeResult("p", {
+      user: { id: 42, name: "Alice", isAdmin: true },
+      server: {
+        edition: "oss",
+        version: { kind: "release", tag: "v0.58.7", major: 58, patch: 7 },
+        date: null,
+        hash: null,
+        tokenFeatures: null,
+      },
+    });
+    await writeProbeFailure("p", { kind: "auth", reason: "Invalid or unauthorized API key" });
+
+    await writeProfile({ url: "https://m.example.com", apiKey: "new" }, "p");
+
+    expect(await readProfileRecord("p")).toEqual({
+      name: "p",
+      url: "https://m.example.com",
+      apiKey: null,
+      oauth: null,
+      worktree: null,
+      lastProbe: ALICE_PROBE,
+      lastFailure: null,
+    });
+  });
+
+  it("writeOAuthProfile clears the lastFailure of a profile it rewrites, keeping its lastProbe", async () => {
+    await writeOAuthProfile("https://m.example.com", OAUTH, "p");
+    await writeProbeResult("p", {
+      user: { id: 42, name: "Alice", isAdmin: true },
+      server: {
+        edition: "oss",
+        version: { kind: "release", tag: "v0.58.7", major: 58, patch: 7 },
+        date: null,
+        hash: null,
+        tokenFeatures: null,
+      },
+    });
+    await writeProbeFailure("p", { kind: "auth", reason: "Invalid or unauthorized API key" });
+
+    await writeOAuthProfile("https://m.example.com", { ...OAUTH, accessToken: "access-2" }, "p");
+
+    expect(await readProfileRecord("p")).toEqual({
+      name: "p",
+      url: "https://m.example.com",
+      apiKey: null,
+      oauth: {
+        accessToken: null,
+        refreshToken: null,
+        expiresAt: OAUTH.expiresAt,
+        clientId: "client-1",
+      },
+      worktree: null,
+      lastProbe: ALICE_PROBE,
+      lastFailure: null,
+    });
+  });
 });
 
 describe("MB_CLI_DISABLE_KEYRING", () => {
