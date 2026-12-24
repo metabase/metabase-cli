@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { ConfigError } from "../errors";
 import {
   type ApiKeyCredential,
   type OAuthCredential,
+  assertCredentialHeaderSafe,
   credentialAuthHeader,
   credentialSecrets,
   expiresAtFromNow,
@@ -22,6 +24,18 @@ function oauth(overrides: Partial<OAuthCredential> = {}): OAuthCredential {
   };
 }
 
+function isRefused(apiKey: string): boolean {
+  try {
+    assertCredentialHeaderSafe({ kind: "apiKey", apiKey });
+    return false;
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      return true;
+    }
+    throw error;
+  }
+}
+
 describe("credentialAuthHeader", () => {
   it("uses the x-api-key header for an API key credential", () => {
     expect(credentialAuthHeader(API_KEY)).toEqual({ name: "x-api-key", value: "mb_secret" });
@@ -32,6 +46,20 @@ describe("credentialAuthHeader", () => {
       name: "authorization",
       value: "Bearer access-tok",
     });
+  });
+});
+
+describe("assertCredentialHeaderSafe", () => {
+  it("refuses, inside a key, each Latin-1 character Node's fetch refuses in a header, and no other", () => {
+    const refused = Array.from({ length: 0x100 }, (_, codeUnit) => codeUnit).filter((codeUnit) =>
+      isRefused(`mb_FAKE${String.fromCharCode(codeUnit)}key`),
+    );
+
+    expect(refused).toEqual([
+      0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+      0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e,
+      0x1f, 0x7f,
+    ]);
   });
 });
 

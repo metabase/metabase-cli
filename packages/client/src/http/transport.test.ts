@@ -995,6 +995,28 @@ describe("createTransport credential encoding", () => {
     );
   });
 
+  it.each([
+    ["U+0001", "\u0001", "0001"],
+    ["ESC", "\u001B", "001B"],
+    ["DEL", "\u007F", "007F"],
+  ])(
+    "rejects a control character (%s) in an api key, at its end too, without quoting the key",
+    async (_case, control, codePoint) => {
+      const apiKey = `mb_FAKEkey0123${control}`;
+      const error = await thrownBy(async () =>
+        createTransport(
+          { url: "https://m.example.com", credential: { kind: "apiKey", apiKey } },
+          { userAgent: TEST_USER_AGENT },
+        ),
+      );
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe(
+        `Credential field "apiKey" has a character at index 14 (U+${codePoint}) that cannot be sent in an HTTP header. ` +
+          "Header values cannot hold a control character other than a tab.",
+      );
+    },
+  );
+
   it("sends an api key with line breaks at its ends without them, as Headers strips them", async () => {
     const fakeFetch = captureFetch([jsonResponse({ id: 1, email: "a@b.com" })]);
     const client = createTransport(
@@ -1618,6 +1640,27 @@ describe("createTransport OAuth bearer auth", () => {
     expect(error.status).toBe(401);
     expect(refreshCalls).toBe(1);
     expect(fakeFetch.calls).toHaveLength(2);
+  });
+
+  it("refuses a refreshed access token holding a line break, without quoting it or sending it", async () => {
+    const fakeFetch = captureFetch([unauthorizedResponse()]);
+    const client = createTransport(
+      { url: "https://m.example.com", credential: OAUTH },
+      {
+        userAgent: TEST_USER_AGENT,
+        fetchImpl: fakeFetch.fetch,
+        refreshCredential: async () => ({ ...OAUTH, accessToken: "acc-FAKE\nMARKER" }),
+      },
+    );
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/user/current", { retries: 0 }),
+    );
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      'Credential field "accessToken" has a character at index 8 (U+000A) that cannot be sent in an HTTP header. ' +
+        "Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.",
+    );
+    expect(fakeFetch.calls.map((call) => call.headers["authorization"])).toEqual(["Bearer acc-1"]);
   });
 
   it("shares a single refresh across concurrent 401s", async () => {

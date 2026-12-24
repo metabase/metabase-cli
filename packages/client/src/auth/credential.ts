@@ -76,14 +76,20 @@ const LATIN1_CAUSE =
 
 // `Headers` strips HTTP whitespace from both ends of a value, so a line break there is never sent.
 // A line break inside the value, or a NUL anywhere, makes `Headers.set` throw a TypeError that
-// quotes the whole value, the secret with it.
+// quotes the whole value, the secret with it. Any other control character but a tab, at either end
+// too, passes `Headers` and fails the request, which then reads as a server out of reach. U+0080 to
+// U+009F are sent.
 const NOT_HTTP_WHITESPACE = /[^\t\n\r ]/;
 const NUL = 0x00;
+const TAB = 0x09;
 const LINE_FEED = 0x0a;
 const CARRIAGE_RETURN = 0x0d;
+const SPACE = 0x20;
+const DELETE = 0x7f;
 const LINE_BREAK_CAUSE =
   "Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.";
 const NUL_CAUSE = "Header values cannot hold a NUL character.";
+const CONTROL_CAUSE = "Header values cannot hold a control character other than a tab.";
 
 interface CredentialSecret {
   field: string;
@@ -117,7 +123,8 @@ function unsendableCause(codeUnit: number, sent: string, sentIndex: number): str
     return NUL_CAUSE;
   }
   if (codeUnit !== LINE_FEED && codeUnit !== CARRIAGE_RETURN) {
-    return null;
+    const isRefusedControl = codeUnit === DELETE || (codeUnit < SPACE && codeUnit !== TAB);
+    return isRefusedControl ? CONTROL_CAUSE : null;
   }
   const keptBefore = NOT_HTTP_WHITESPACE.test(sent.slice(0, sentIndex));
   const keptAfter = NOT_HTTP_WHITESPACE.test(sent.slice(sentIndex + 1));
