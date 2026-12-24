@@ -241,9 +241,11 @@ function ownTextLines(): TextLine[] {
 }
 
 // Where an error shows: inside Metabase's own components and the kit's alerts, never in the app's
-// data, whose rows may say the same words.
-function errorRegions(within: ParentNode): Element[] {
-  return [...within.querySelectorAll('.mb-wrapper, [role="alert"]')];
+// data, whose rows may say the same words. A card may be the alert itself, as a page notice is.
+function errorRegions(within: Document | Element): Element[] {
+  const REGION = '.mb-wrapper, [role="alert"]';
+  const own = within instanceof Element && within.matches(REGION) ? [within] : [];
+  return [...own, ...within.querySelectorAll(REGION)];
 }
 
 // A figure alone: an amount, a count or a share, with no words around it.
