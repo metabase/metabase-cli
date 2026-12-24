@@ -436,6 +436,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     if (next === null) {
       return false;
     }
+    assertCredentialHeaderSafe(next);
     credential = next;
     for (const secret of credentialSecrets(next)) {
       knownSecrets.add(secret);

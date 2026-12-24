@@ -1,6 +1,11 @@
 import { assert, describe, expect, it } from "vitest";
 
-import { NetworkError, ResponseShapeError, TimeoutError } from "@metabase/client/errors";
+import {
+  ConfigError,
+  NetworkError,
+  ResponseShapeError,
+  TimeoutError,
+} from "@metabase/client/errors";
 
 import { fetchNpmDistTags, NpmRegistryError } from "./npm-registry";
 
@@ -9,6 +14,7 @@ interface FakeCall {
   headers: Record<string, string>;
 }
 
+// Refuses a URL holding userinfo, as fetch does.
 function makeFetch(response: Response | Promise<Response> | Error): {
   fetchImpl: typeof fetch;
   calls: FakeCall[];
@@ -16,7 +22,7 @@ function makeFetch(response: Response | Promise<Response> | Error): {
   const calls: FakeCall[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     calls.push({
-      url: typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
+      url: new Request(input).url,
       headers: headersToRecord(init?.headers),
     });
     if (response instanceof Error) {
@@ -65,6 +71,8 @@ const pendingAbortFetch: typeof fetch = (_input, init) =>
   });
 
 const CALLER_USER_AGENT = "metabase-cli/9.9.9";
+const AT_REFUSAL =
+  "npm registry URL is not valid: an `@` follows its host, as when a password holds an unencoded `/`, `?` or `#`.";
 
 describe("fetchNpmDistTags", () => {
   it("hits /-/package/<scope%2Fname>/dist-tags on the default registry", async () => {
@@ -104,6 +112,72 @@ describe("fetchNpmDistTags", () => {
     });
     expect(calls[0]?.url).toBe("http://localhost:1234/-/package/@metabase%2Fcli/dist-tags");
   });
+
+  it.each([
+    [
+      "a port and a path",
+      "http://reg.example.com:4873/api/npm/public//",
+      "http://reg.example.com:4873/api/npm/public",
+    ],
+    [
+      "an encoded `@` in its path",
+      "https://reg.example.com/%40team/",
+      "https://reg.example.com/%40team",
+    ],
+    ["a password", "https://ada:hunter2@reg.example.com/npm/", "https://reg.example.com/npm"],
+    [
+      "a query and a fragment",
+      "https://reg.example.com/npm?token=t0k3n#top",
+      "https://reg.example.com/npm",
+    ],
+  ])("requests, for a registry URL with %s, a URL fetch accepts", async (_case, registry, base) => {
+    const { fetchImpl, calls } = makeFetch(new Response(JSON.stringify({ latest: "0.1.2" })));
+    await fetchNpmDistTags("@metabase/cli", { fetchImpl, userAgent: CALLER_USER_AGENT, registry });
+    expect(calls.map((call) => call.url)).toEqual([`${base}/-/package/@metabase%2Fcli/dist-tags`]);
+  });
+
+  it.each([
+    [
+      "whose password makes the port unparseable",
+      "http://ada:hun/ter two@reg.example.invalid",
+      AT_REFUSAL,
+    ],
+    [
+      "whose password reads as a port",
+      "http://127.0.0.1:45999/ter two@reg.example.invalid",
+      AT_REFUSAL,
+    ],
+    ["with an `@` in its path", "https://reg.example.invalid/@team", AT_REFUSAL],
+    [
+      "whose port doesn't parse",
+      "http://reg.example.invalid:port",
+      "npm registry URL must have a valid host and port",
+    ],
+    [
+      "with no scheme",
+      "ada:hunter2@reg.example.invalid",
+      "npm registry URL must start with http:// or https://",
+    ],
+  ])(
+    "refuses a registry URL %s, quoting none of it and requesting nothing",
+    async (_case, registry, message) => {
+      const { fetchImpl, calls } = makeFetch(new Response(JSON.stringify({ latest: "0.1.2" })));
+      const error = await fetchNpmDistTags("@metabase/cli", {
+        fetchImpl,
+        userAgent: CALLER_USER_AGENT,
+        registry,
+      }).then(
+        () => null,
+        (thrown: unknown) => thrown,
+      );
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect({ message: error.message, detail: error.developerDetail, calls }).toEqual({
+        message,
+        detail: null,
+        calls: [],
+      });
+    },
+  );
 
   it("URL-encodes the scope separator only (keeps @ literal)", async () => {
     const { fetchImpl, calls } = makeFetch(

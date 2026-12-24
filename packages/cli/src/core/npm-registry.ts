@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  ConfigError,
   errorMessage,
   MetabaseError,
   NetworkError,
@@ -10,8 +11,10 @@ import {
 import { networkErrorKind } from "@metabase/client/http/errors";
 import { parseJsonResult } from "@metabase/client/json";
 import { combineAborts, throwIfAborted } from "@metabase/client/signal";
+import { displayUrl, normalizeUrl } from "@metabase/client/url";
 
 import { SemverString } from "./semver";
+import { atPastHostRefusal } from "./userinfo";
 
 export const DEFAULT_REGISTRY = "https://registry.npmjs.org";
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -129,14 +132,38 @@ function parseDistTags(text: string, url: string): NpmDistTags {
   if (parsed.ok) {
     return parsed.value;
   }
-  throw new ResponseShapeError(parsed.error.message, { kind: "decoded", source: url, value: null });
+  throw new ResponseShapeError(parsed.error.message, {
+    kind: "decoded",
+    source: url,
+    value: null,
+  });
 }
 
 function buildDistTagsUrl(registry: string, packageName: string): string {
-  const base = registry.replace(/\/+$/, "");
+  const base = registryBase(registry);
   // npm convention: keep `@` literal in the scope, encode only the `/` separator.
   const encoded = packageName.replace("/", "%2F");
   return `${base}/-/package/${encoded}/dist-tags`;
+}
+
+// The registry's URL without its userinfo, which is a password and which fetch refuses to send, and
+// without a query or fragment, which a path appended to it would land in. No request or error can
+// then hold the password. The `@` check reads only positions, so it runs before the client parses the
+// URL. The client's own refusal quotes none of the URL and opens with "URL", which alone would read
+// as the Metabase URL's.
+function registryBase(registry: string): string {
+  const refusal = atPastHostRefusal(registry);
+  if (refusal !== null) {
+    throw new ConfigError(`npm registry URL is not valid: ${refusal}`);
+  }
+  try {
+    return displayUrl(normalizeUrl(registry));
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      throw new ConfigError(`npm registry ${error.message}`);
+    }
+    throw error;
+  }
 }
 
 async function readErrorBody(response: Response): Promise<string | null> {

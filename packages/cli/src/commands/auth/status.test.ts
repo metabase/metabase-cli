@@ -158,6 +158,28 @@ describe("auth status command", () => {
     },
   );
 
+  // Each parses, with the user as its host and the password's start as its port.
+  it.each([
+    "http://ada:12/ss@h.example",
+    "http://ada:12?ss@h.example",
+    "http://ada:12#ss@h.example",
+  ])("shows no part of the password of the stored URL %s", async (stored) => {
+    await writeProfile({ url: stored, apiKey: "secret" });
+    const capture = captureStdout();
+    await runCommand(authStatusCommand, { rawArgs: ["--profile", "default", "--json"] });
+    expect(capture.parse(AuthStatus).url).toBe("http://***@h.example");
+  });
+
+  it.each([
+    ["https://h.example/@team", "https://h.example/@team"],
+    ["https://h.example:3000/@team", "https://***@team"],
+  ])("shows the stored URL %s, with an `@` in its path, as %s", async (stored, shown) => {
+    await writeProfile({ url: stored, apiKey: "secret" });
+    const capture = captureStdout();
+    await runCommand(authStatusCommand, { rawArgs: ["--profile", "default", "--json"] });
+    expect(capture.parse(AuthStatus).url).toBe(shown);
+  });
+
   it("reports method=oauth for a profile holding an OAuth credential", async () => {
     await writeOAuthProfile("https://m.example.com", {
       kind: "oauth",

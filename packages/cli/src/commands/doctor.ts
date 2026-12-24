@@ -12,7 +12,6 @@ import {
 import { BAD_REQUEST_STATUS, HttpError } from "@metabase/client/http/errors";
 import type { WorktreeChoice } from "@metabase/client/http/transport";
 import { throwIfAborted } from "@metabase/client/signal";
-import { displayUrl, requestBase } from "@metabase/client/url";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 import { createServerProfile } from "@metabase/client/version/profile";
 import { worktreeFailure } from "@metabase/client/version/requirement-check";
@@ -69,6 +68,7 @@ import { renderVerdict, verdictFailure } from "../output/render";
 import { featureMention } from "../runtime/command-help";
 import { isSystemError } from "../runtime/input";
 import { interruptSignal } from "../runtime/interrupt";
+import { renderProfileUrl } from "./auth/render";
 import { connectionFlags, formatFlags, profileFlag } from "./flags";
 import { distTagsOptions, registryFlag } from "./registry-flag";
 import { defineMetabaseCommand } from "./runtime";
@@ -147,6 +147,7 @@ async function lookUpRelease(registry: string | undefined): Promise<ReleaseLooku
     return { kind: "found", latest: tags.latest };
   } catch (error) {
     if (
+      error instanceof ConfigError ||
       error instanceof NetworkError ||
       error instanceof TimeoutError ||
       error instanceof NpmRegistryError ||
@@ -161,9 +162,7 @@ async function lookUpRelease(registry: string | undefined): Promise<ReleaseLooku
 async function lookUpConfig(resolve: () => Promise<ResolvedConfig>): Promise<ConfigLookup> {
   try {
     const config = await resolve();
-    // `requestBase` refuses a URL that doesn't parse with a `ConfigError`, which fails the config
-    // check, and `displayUrl` drops its userinfo.
-    return { kind: "found", config, url: displayUrl(requestBase(config.url)) };
+    return { kind: "found", config, url: renderProfileUrl(config.url) };
   } catch (error) {
     if (error instanceof ConfigError) {
       const code = errorCodeFor(toMetabaseError(error));

@@ -7,11 +7,13 @@ const hoisted = vi.hoisted<{
   controls: { broken: boolean };
   refreshError: Error | null;
   refreshUrls: string[];
+  refreshOverHttp: boolean;
 }>(() => ({
   store: new Map<string, string>(),
   controls: { broken: false },
   refreshError: null,
   refreshUrls: [],
+  refreshOverHttp: false,
 }));
 
 vi.mock("@napi-rs/keyring", async () => {
@@ -19,12 +21,18 @@ vi.mock("@napi-rs/keyring", async () => {
   return createKeyringMockModule(hoisted);
 });
 
-vi.mock("@metabase/client/auth/oauth-session", () => ({
+vi.mock("@metabase/client/auth/oauth-session", async (importOriginal) => ({
   refreshOAuthCredential: async (
     url: string,
     credential: OAuthCredential,
+    nowMs: number,
+    userAgent: string,
   ): Promise<OAuthCredential> => {
     hoisted.refreshUrls.push(url);
+    if (hoisted.refreshOverHttp) {
+      const original = await importOriginal<typeof OAuthSession>();
+      return original.refreshOAuthCredential(url, credential, nowMs, userAgent);
+    }
     if (hoisted.refreshError !== null) {
       throw hoisted.refreshError;
     }
@@ -39,7 +47,9 @@ vi.mock("@metabase/client/auth/oauth-session", () => ({
 }));
 
 import type { OAuthCredential } from "@metabase/client/auth/credential";
+import type * as OAuthSession from "@metabase/client/auth/oauth-session";
 import { ConfigError } from "@metabase/client/errors";
+import { captureFetch, jsonResponse } from "@metabase/client/testing/fetch-capture";
 
 import {
   profilesFilePath,
@@ -336,6 +346,37 @@ describe("resolveConfig", () => {
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe(
       'Not authenticated for profile "lost". Run `mb auth login`, set MB_URL/MB_API_KEY, or pass --url/--api-key. profile "lost" last verify failed: Invalid or unauthorized API key. Run `mb auth login --profile lost` to update the token.',
+    );
+  });
+
+  it("ends a lastFailure reason that is itself a sentence with one period", async () => {
+    await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" }, "lost");
+    await writeProbeFailure("lost", {
+      kind: "auth",
+      reason: "A value pasted across two lines is the usual cause.",
+    });
+    hoisted.store.delete("metabase-cli:profile:lost:apiKey");
+
+    const error = await resolveConfig({ profile: "lost" }).catch((thrown: unknown) => thrown);
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      'Not authenticated for profile "lost". Run `mb auth login`, set MB_URL/MB_API_KEY, or pass --url/--api-key. profile "lost" last verify failed: A value pasted across two lines is the usual cause. Run `mb auth login --profile lost` to update the token.',
+    );
+  });
+
+  it("names the login command once for a lastFailure reason that already names it", async () => {
+    await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" }, "lost");
+    await writeProbeFailure("lost", {
+      kind: "auth",
+      reason:
+        "OAuth token refresh failed (400): invalid_grant — run `mb auth login --profile lost` to log in again",
+    });
+    hoisted.store.delete("metabase-cli:profile:lost:apiKey");
+
+    const error = await resolveConfig({ profile: "lost" }).catch((thrown: unknown) => thrown);
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      'Not authenticated for profile "lost". Run `mb auth login`, set MB_URL/MB_API_KEY, or pass --url/--api-key. profile "lost" last verify failed: OAuth token refresh failed (400): invalid_grant — run `mb auth login --profile lost` to log in again.',
     );
   });
 
@@ -701,6 +742,40 @@ describe("resolveConfig OAuth credentials", () => {
       );
     } finally {
       hoisted.refreshError = null;
+    }
+  });
+
+  it("createCredentialRefresher refuses a refreshed token no header can carry, keeps the stored credential and adds a re-login hint", async () => {
+    await writeOAuthProfile("https://oauth.example.com", STORED_OAUTH, "oauthp");
+    hoisted.refreshOverHttp = true;
+    const tokenEndpoint = captureFetch([
+      jsonResponse({
+        issuer: "https://oauth.example.com",
+        authorization_endpoint: "https://oauth.example.com/oauth/authorize",
+        token_endpoint: "https://oauth.example.com/oauth/token",
+      }),
+      jsonResponse({
+        access_token: "SEC\nRET",
+        token_type: "Bearer",
+        expires_in: 3600,
+        refresh_token: "ref-2",
+      }),
+    ]);
+    vi.stubGlobal("fetch", tokenEndpoint.fetch);
+    try {
+      const refresh = createCredentialRefresher("oauthp");
+      const error = await refresh().catch((caught: unknown) => caught);
+      const stored = await readProfileCredential("oauthp");
+      expect(stored).toEqual({ url: "https://oauth.example.com", credential: STORED_OAUTH });
+      assert(error instanceof CodedConfigError, "expected CodedConfigError");
+      expect({ code: error.code, message: error.message }).toEqual({
+        code: "auth.not-logged-in",
+        message:
+          "OAuth token refresh returned an access token with a character at index 3 (U+000A) that cannot be sent in an HTTP header — run `mb auth login --profile oauthp` to log in again",
+      });
+    } finally {
+      hoisted.refreshOverHttp = false;
+      vi.unstubAllGlobals();
     }
   });
 
