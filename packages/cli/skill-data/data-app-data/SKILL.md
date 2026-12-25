@@ -9,6 +9,15 @@ requires: [dataApps]
 
 Before changing an existing app, pass the checks in `data-app`, _An existing project_: the template's config and factory, React 19, and the SDK tag.
 
+## Know the data first
+
+Before you plan, read each table once: each date column's `min` and `max`, and which names repeat (`references/know-the-data.md`). Then:
+
+- Anchor every window to the data's last date with `completeWindow` (`src/kit/periods.ts`), never to today, and count an age or a lateness from that date.
+- Trends start and end at complete periods. A headline and its breakdown share one question or the same filters.
+- Names that repeat break out by id, with a second identifier beside the name.
+- A `null` KPI is a query to fix. Show values with `src/kit/format.ts`, so an empty value reads `–`.
+
 <!-- requires: dataAppSchemaGeneration -->
 
 A data app runs only the questions and actions it defines; its viewers can read nothing else. So every piece of data starts in its source:
@@ -80,6 +89,7 @@ export const latestReviews = defineQuery({
 ```
 
 - `source` is a table of `src/metabase.schema.ts`; `aggregations`, `breakouts`, `filters`, `orderBys`, `limit` and `fields` (the columns to keep) take its fields, its segments and measures, and the file's metrics as aggregations (`aggregations: [revenue]`). A field that isn't the table's, or an operator its type doesn't take, fails to compile.
+- Another table's field comes through a foreign key of `source`, a field marked `"semanticType": "type/FK"`: pass the other table's field without its `tableId`, with the key's `fieldId` as `sourceFieldId`. Passed whole, it fails to run ("must belong to source table"). Example: `references/foreign-keys.md`.
 - The export's name is the question's name in Metabase, as written (`customerList`).
 - Each `entityId` comes from `mb nano-id` (`mb nano-id --count <n>` for several), never invented or copied. Keep an export's `entityId` when you edit it: a new one replaces the question with another.
 
@@ -97,7 +107,7 @@ A result column's `name` keys the rows and names the column in runtime clauses: 
 
 - A column reached through a foreign key keeps its own name (`CATEGORY`, not `PRODUCTS__via__PRODUCT_ID__CATEGORY`). Where the result already has a column of that name, it comes back with `_2` added: the product's `NAME` and its category's are `NAME` and `NAME_2`. Only the rows' keys change: a question labels the column itself ("Category → Name").
 - A foreign key that Metabase displays as a name returns that name as an extra column: `USER_ID` comes with a `NAME` column whose `displayName` is "User ID". Show `NAME`; filter by `USER_ID`.
-- A `Date` column's values arrive as ISO strings, though the row type is `string | Date`: format them through `new Date(value)`.
+- A `Date` column's values arrive as ISO strings: format them with `formatDay(value)`.
 
 <!-- /requires -->
 
@@ -292,21 +302,11 @@ const { query } = useMetabaseQueryObject(orderRows, {
 
 <!-- /requires -->
 
-| Column type | Operators                                                                                                             |
-| ----------- | --------------------------------------------------------------------------------------------------------------------- |
-| string      | `=`, `!=`, `contains`, `does-not-contain`, `starts-with`, `ends-with`, `is-empty`, `not-empty`, `is-null`, `not-null` |
-| number      | `=`, `!=`, `>`, `>=`, `<`, `<=`, `between`, `is-null`, `not-null`                                                     |
-| date        | `=`, `!=`, `>`, `>=`, `<`, `<=`, `between`, `time-interval`, `is-null`, `not-null`                                    |
-| boolean     | `=`, `is-null`, `not-null`                                                                                            |
+Each column type's operators are in `references/operators.md`.
 
 - `filter(...)` takes one value (`filter(col, "=", 42)`): `filter(col, "=", [a, b])` compiles but is not an IN filter, and several filters AND together. So a filter picks one value or All; for a multi-select, ask the user whether a single choice will do.
 - Text operators are case-sensitive, with no option to change it: say so in the search box's placeholder.
-<!-- requires: dataAppSchemaGeneration -->
-- `time-interval` (`[-30, "day"]`, `[0, "year"]` for this year) is relative to when the query runs: a fixed window belongs in the definition, not the hook.
-  <!-- /requires -->
-  <!-- requires: dataAppGeneratedTypeScript, queryFormConversion, serializationLint -->
-- `time-interval` (`[-30, "day"]`, `[0, "year"]` for this year) is relative to when the query runs: a fixed window belongs in the question's file, not the hook.
-<!-- /requires -->
+- `time-interval` (`[-30, "day"]`, `[0, "year"]` for this year) is relative to when the query runs, never to the data's last date, so a window counted back from the data takes `between` with `completeWindow` (_Know the data first_). A fixed window belongs in the question, not the hook.
 - On a rows question, aggregate with any of `aggregations.count`, `sum`, `avg`, `median`, `min`, `max`, `distinct`, naming each result (`{ name: "revenue" }`) to order or read it by — two unnamed results of one operator collide, and generated names such as `sum_2` aren't stable. Never aggregate an aggregated question at runtime: a sum over its rows is wrong for distinct counts, averages, ratios and levels such as MRR. A runtime filter only picks its rows. So a date filter on it offers presets of whole, complete buckets at the question's own grain (Last month, Last 12 months on a month question), each range from the first bucket's start to the last bucket's start, and no Custom range; a KPI shows one bucket, as `scalar` (a `smartscalar` filtered to one bucket loses its comparison), with no All time. A filter on a column needs a question broken out by that column too; its All is no clause when the panel shows that column (a series per value), and otherwise a second question without that breakout, both hooks called and switched with `enabled`. When a request needs more, say so.
 - A sort the user picks: map each choice to a column explicitly (`{ revenue: "revenue", orders: "order_count" }`) rather than passing the user's value through.
 - `enabled: false` holds the query back, for example until the user picks an item.

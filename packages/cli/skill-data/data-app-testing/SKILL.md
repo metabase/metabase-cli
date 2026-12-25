@@ -11,7 +11,7 @@ This skill tests the app's own code.
 
 ## Unit tests
 
-Every component that renders data or runs an action gets a test next to it, `<Component>.test.tsx`. `npm run test:unit` runs them with Vitest, jsdom and Testing Library, with no Metabase instance: `renderWithProviders` in `src/test/render.tsx` wraps the component in `MetabaseTestProvider` from `@metabase/embedding-sdk-react/testing`, and the test passes the answer to every question and action the component runs. Add the app's own providers (theme, router) to `renderWithProviders`; leave the rest of the file as it is. The template's `src/App.test.tsx` checks the starter heading: rewrite it for the app's `App` once the starter page goes.
+Every component that renders data or runs an action gets a test next to it, `<Component>.test.tsx`. `npm run test:unit` runs them with Vitest, jsdom and Testing Library, with no Metabase instance: `renderWithProviders` in `src/test/render.tsx` wraps the component in `MetabaseTestProvider` from `@metabase/embedding-sdk-react/testing`, and the test passes the answer to every question and action the component runs. Add the app's own providers (theme, router) to `renderWithProviders`; leave the rest of the file as it is. A new app starts with no unit test: `npm run test:unit` passes until the first component gets one.
 
 ```tsx
 import { mockDataAppQuery } from "@metabase/embedding-sdk-react/testing";
@@ -138,4 +138,4 @@ The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set i
 
 ## Before handoff
 
-Run `npm run test:unit` and `npm run typecheck` after every round of edits, and `npm run test:e2e` once the pages render data; all three pass before the app is released (`data-app`, _Release_).
+Run `npm run test:unit` and `npm run typecheck` after every round of edits, and `npm run test:e2e` once the pages render data; all three pass before the app is released (`data-app`, _Release_). `npm run test:unit` passes with no test at all, so before release check that its `Test Files` count has one for each component that renders data or runs an action.

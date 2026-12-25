@@ -35,5 +35,6 @@
     "packages/env/tsdown.config.ts",
     "tests/**/*",
     "scripts/**/*"
-  ]
+  ],
+  "exclude": ["tests/data-app-template"]
 }
