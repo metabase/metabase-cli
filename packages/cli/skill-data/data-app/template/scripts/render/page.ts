@@ -81,6 +81,212 @@ function isBigSvg(svg: Element): boolean {
   return rect.width >= 120 && rect.height >= 80;
 }
 
+// A card an app draws itself is a rounded box bordered all round or on a ground of its own; a badge,
+// a pill or a choice's chip is not.
+function isCard(el: Element): boolean {
+  if (el.matches("[data-slot='card']")) {
+    return isShown(el);
+  }
+  const CARD_HEIGHT_MIN = 40;
+  const inside =
+    "svg, table, [role='table'], [role='grid'], button, input, select, textarea, label, [role='radio'], [role='option'], [role='checkbox'], [role='switch'], [role='tab']";
+  if (el.closest(inside) !== null || el.matches("a, [data-slot='badge']") || !isShown(el)) {
+    return false;
+  }
+  const style = getComputedStyle(el);
+  if (
+    Number.parseFloat(style.borderTopLeftRadius) <= 0 ||
+    style.display.startsWith("inline") ||
+    el.getBoundingClientRect().height < CARD_HEIGHT_MIN
+  ) {
+    return false;
+  }
+  const bordered = ["top", "right", "bottom", "left"].every(
+    (side) =>
+      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+      toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
+  );
+  if (bordered) {
+    return true;
+  }
+  const fill = channelsOf(style.backgroundColor);
+  const under = el.parentElement === null ? null : groundOf(el.parentElement);
+  return fill !== null && fill[3] >= 1 && under !== null && hexOf(fill) !== hexOf(under);
+}
+
+function cardOf(el: Element): Element | null {
+  for (let at: Element | null = el; at !== null && at !== document.body; at = at.parentElement) {
+    if (isCard(at)) {
+      return at;
+    }
+  }
+  return null;
+}
+
+// A card's title: its first heading shown, not one of a card inside it.
+function titleOf(card: Element): Element | null {
+  const heading = [
+    ...card.querySelectorAll(
+      "h1, h2, h3, h4, h5, h6, [role='heading'], [data-slot='card-title'], [data-slot='card-header']",
+    ),
+  ].find((el) => isShown(el) && cardOf(el) === card);
+  return heading ?? null;
+}
+
+// A row opened by a box that ends at `start` takes in each box that starts above its end, which may
+// push the end down: a control set beside a title, and then a caption under the title that starts
+// above the control's end.
+function rowEnd(start: number, boxes: DOMRect[]): number {
+  // A box's edge may land a fraction of a pixel off the one it lines up with.
+  const SLACK = 1;
+  let end = start;
+  for (let grown = true; grown; ) {
+    const reach = Math.max(
+      end,
+      ...boxes.filter((box) => box.top < end - SLACK).map((box) => box.bottom),
+    );
+    grown = reach > end;
+    end = reach;
+  }
+  return end;
+}
+
+// A card's name: its own first heading or `CardTitle` shown, not a nested card's, nor the whole
+// `CardHeader` `titleOf` can give, which runs a title and its description together.
+function nameOfCard(card: Element): string {
+  const heading = [
+    ...card.querySelectorAll("h1, h2, h3, h4, h5, h6, [role='heading'], [data-slot='card-title']"),
+  ].find((el) => isShown(el) && cardOf(el) === card);
+  return panelOf(card) ?? (heading === undefined ? textOf(card) : textOf(heading));
+}
+
+// Metabase turns category labels that don't fit flat, each anchored at its tick. ECharts turns a
+// y axis's title too, a quarter, centred on the axis.
+function isTurned(text: Element): boolean {
+  const NONE = 0.01;
+  const matrix = text instanceof SVGGraphicsElement ? text.getCTM() : null;
+  if (matrix === null || Math.abs(matrix.b) <= NONE) {
+    return false;
+  }
+  return Math.abs(matrix.a) > NONE || text.getAttribute("text-anchor") !== "middle";
+}
+
+function chartRoots(): Element[] {
+  const frames = [...document.querySelectorAll('[class*="chartFrame"]')];
+  const looseSvgs = [...document.querySelectorAll("svg")].filter(
+    (svg) =>
+      !inFrame(svg) &&
+      (svg.parentElement === null || svg.parentElement.closest("svg") === null) &&
+      isBigSvg(svg),
+  );
+  return [...frames, ...looseSvgs];
+}
+
+// The longest run of whole pixels across `length` that no span covers.
+function emptiestRun(length: number, spans: number[][]): number {
+  const hit = Array.from({ length: Math.max(0, Math.ceil(length)) }, () => false);
+  for (const [start, end] of spans) {
+    for (let at = Math.max(0, Math.floor(start)); at < Math.min(hit.length, end); at += 1) {
+      hit[at] = true;
+    }
+  }
+  let run = 0;
+  let longest = 0;
+  for (const covered of hit) {
+    run = covered ? 0 : run + 1;
+    longest = Math.max(longest, run);
+  }
+  return longest;
+}
+
+interface Span {
+  left: number;
+  width: number;
+}
+
+// An element's box inside its padding, across.
+function innerSpan(el: Element): Span {
+  const box = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const left = box.left + Number.parseFloat(style.paddingLeft);
+  return { left, width: box.right - Number.parseFloat(style.paddingRight) - left };
+}
+
+interface TextLine {
+  box: DOMRect;
+  el: Element;
+  text: string;
+}
+
+// Each line of the app's own text that shows, outside an option, a script or a style, with the
+// element that holds it and the text it is part of.
+function ownTextLines(): TextLine[] {
+  const lines: TextLine[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const el = node.parentElement;
+    const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (el === null || text === "" || !isOwn(el) || el.closest("option, script, style") !== null) {
+      continue;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const box of range.getClientRects()) {
+      if (box.width > 0 && box.height > 0) {
+        lines.push({ box, el, text });
+      }
+    }
+  }
+  return lines;
+}
+
+// Where an error shows: inside Metabase's own components and the kit's alerts, never in the app's
+// data, whose rows may say the same words. A card may be the alert itself, as a page notice is.
+function errorRegions(within: Document | Element): Element[] {
+  const REGION = '.mb-wrapper, [role="alert"]';
+  const own = within instanceof Element && within.matches(REGION) ? [within] : [];
+  return [...own, ...within.querySelectorAll(REGION)];
+}
+
+// A figure alone: an amount, a count or a share, with no words around it.
+function isFigure(text: string): boolean {
+  return /^[-−+]?[$€£¥]?[\d.,]+[%kKmM]?$/.test(text.trim());
+}
+
+// A figure leading its line, with at most a unit and a few words after it: "493.95 kg", "25.14 kg
+// under threshold". A number inside a sentence or a heading is none.
+function isQuantity(text: string): boolean {
+  return /^[-−+]?[$€£¥]?[\d.,]+[%kKmM]?(?:\s+[\p{L}'’]+){0,3}$/u.test(text.trim());
+}
+
+function controlSelector(): string {
+  return "input:not([type='hidden']), select, textarea, button, [role='button'], [role='combobox']";
+}
+
+// Two boxes that share some height sit side by side; some width, one over the other.
+function sideBySide(a: DOMRect, b: DOMRect): boolean {
+  return Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+}
+
+function overUnder(a: DOMRect, b: DOMRect): boolean {
+  return Math.min(a.right, b.right) > Math.max(a.left, b.left);
+}
+
+function middleOf(box: DOMRect): number {
+  return (box.top + box.bottom) / 2;
+}
+
+interface Edges {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+function overlaps(a: Edges, b: Edges): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
 // What runs past the screen's edge stays in reach inside a pane that scrolls sideways, one holding a
 // table or one that scrolls no other way, and in a fixed bar, toast or drawer. A pane that scrolls
 // down, as a page's column may, and a fixed shell over half the screen or more hold the page itself.
@@ -101,10 +307,11 @@ function scrollsOrFixed(el: Element): boolean {
   return across * down < (clientWidth * clientHeight) / 2;
 }
 
-function hasOwnText(el: Element): boolean {
-  return [...el.childNodes].some(
-    (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
-  );
+function ownText(el: Element): string {
+  return [...el.childNodes]
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => node.textContent)
+    .join("");
 }
 
 function cardLabel(el: Element): string {
@@ -193,9 +400,27 @@ export const PAGE_HELPERS = {
   panelOf,
   textOf,
   headingIn,
+  isCard,
+  cardOf,
+  titleOf,
+  rowEnd,
+  nameOfCard,
   isBigSvg,
+  isTurned,
+  chartRoots,
+  overlaps,
+  sideBySide,
+  overUnder,
+  middleOf,
+  emptiestRun,
+  innerSpan,
+  ownTextLines,
+  errorRegions,
+  isFigure,
+  isQuantity,
+  controlSelector,
   scrollsOrFixed,
-  hasOwnText,
+  ownText,
   cardLabel,
   composite,
   groundOf,

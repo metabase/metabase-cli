@@ -7,6 +7,7 @@ import {
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 import { brandPairs } from "../../packages/cli/skill-data/data-app/template/scripts/render/low-contrast";
 import { quoted } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
+import type { Item } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import { deriveTokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 import {
@@ -30,10 +31,15 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     errorText: "",
     loading: [],
     metabaseTables: [],
+    firstScreen: { controls: 0, charts: 0, rows: 0, figures: 0 },
     periodNamed: null,
     windows: [],
     periodControls: 0,
     textPairs: [],
+    cardSpace: [],
+    gutters: [],
+    pageSpace: [],
+    spreads: [],
     ...facts,
   };
 }
@@ -60,7 +66,7 @@ function row(y: number, width: number) {
 }
 
 function barChart(title: string, marks: ReturnType<typeof mark>[]) {
-  return { title, texts: [], marks };
+  return { title, texts: [], turned: [], marks };
 }
 
 describe("checkRender", () => {
@@ -145,6 +151,79 @@ describe("checkRender", () => {
     };
     expect(messages({ charts: [chart] })).toEqual([
       '"By team" draws 3 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
+    ]);
+  });
+
+  it("flags an axis that turns three category labels, past two and values in order, Metabase's date styles among them", () => {
+    const stores = {
+      ...barChart("Revenue by store", []),
+      turned: ["Austin", "Bangkok", "Chiang Mai"],
+    };
+    const months = {
+      ...barChart("Orders by month", []),
+      turned: ["Jan 2026", "Feb 2026", "Mar 2026"],
+    };
+    const dateStyles = {
+      ...barChart("Orders by day", []),
+      turned: [
+        "1/2026",
+        "5 January, 2026",
+        "2026/1/5",
+        "2026 - Q1",
+        "Monday, January 5, 2026",
+        "January 5, 2026, 3:00 PM",
+      ],
+    };
+    const hours = {
+      ...barChart("Orders by hour", []),
+      turned: ["12 AM", "1 AM", "2 PM", "13:00"],
+    };
+    const counts = {
+      ...barChart("Customers by orders placed", []),
+      turned: ["0", "1", "12", "$1,200", "-$1,200", "25 – 50"],
+    };
+    const days = {
+      ...barChart("Orders by weekday", []),
+      turned: ["Monday", "Tue", "Wed", "Thursday"],
+    };
+    const weeks = { ...barChart("Orders by week", []), turned: ["1st", "2nd", "21st", "52nd"] };
+    const regions = { ...barChart("Revenue by region", []), turned: ["North", "South"] };
+    expect(
+      messages({ charts: [stores, months, dateStyles, hours, counts, days, weeks, regions] }),
+    ).toEqual(['"Revenue by store" turns 3 labels to fit them on its axis.']);
+  });
+
+  it("flags a desktop first screen that holds a picker and no data, past a phone's and one that opens on data", () => {
+    const picker = { controls: 1, charts: 0, rows: 0, figures: 1 };
+    expect([
+      ...messages({ firstScreen: picker }),
+      ...messages({ ...PHONE, firstScreen: picker }),
+      ...messages({ firstScreen: { ...picker, rows: 8 } }),
+      ...messages({ firstScreen: { ...picker, figures: 6 } }),
+    ]).toEqual([
+      "The first screen holds a control and, until something is picked, no chart, at most 1 table row and under 3 figures.",
+    ]);
+  });
+
+  it("passes a first screen with no data when the page shows a load error, which chart-error names", () => {
+    const picker = { controls: 1, charts: 0, rows: 0, figures: 0 };
+    expect(
+      messages({
+        firstScreen: picker,
+        errorText: "This chart didn’t load. Reload the page to try again.",
+      }),
+    ).toEqual(['The page shows "didn\'t load".']);
+  });
+
+  it("flags a first screen with one row and two figures, and passes one with two rows, three figures or a chart", () => {
+    const picker = { controls: 1, charts: 0, rows: 1, figures: 2 };
+    expect([
+      ...messages({ firstScreen: picker }),
+      ...messages({ firstScreen: { ...picker, rows: 2 } }),
+      ...messages({ firstScreen: { ...picker, figures: 3 } }),
+      ...messages({ firstScreen: { ...picker, charts: 1 } }),
+    ]).toEqual([
+      "The first screen holds a control and, until something is picked, no chart, at most 1 table row and under 3 figures.",
     ]);
   });
 
@@ -239,6 +318,7 @@ describe("checkRender", () => {
     const trend = {
       title: "Revenue by month",
       texts: ["Jan 2026", "Feb 2026", "Mar 2026"],
+      turned: [],
       marks: [],
     };
     const monitor = { ...SETTINGS, playbook: "monitor" } as const;
@@ -257,9 +337,15 @@ describe("checkRender", () => {
     const trend = {
       title: "Revenue by month",
       texts: ["Jan 2026", "Feb 2026", "Mar 2026"],
+      turned: [],
       marks: [],
     };
-    const amounts = { title: "Orders by size", texts: ["1000", "2000", "3000"], marks: [] };
+    const amounts = {
+      title: "Orders by size",
+      texts: ["1000", "2000", "3000"],
+      turned: [],
+      marks: [],
+    };
     const monitor = { ...SETTINGS, playbook: "monitor" } as const;
     expect([
       checkRender([view({ charts: [trend], periodControls: 1 })], monitor),
@@ -296,6 +382,173 @@ describe("checkRender", () => {
     ]).toEqual([
       [],
       ['"Save" is #000000 on #d14e89: 5.2:1, but its lightness contrast is Lc 37, under Lc 45.'],
+    ]);
+  });
+});
+
+function card(label: string, space: Partial<Item<"cardSpace">>): Item<"cardSpace"> {
+  return {
+    label,
+    width: 600,
+    charted: false,
+    table: false,
+    edge: { text: "Oat milk", distance: 20 },
+    innerWidth: 560,
+    emptiest: 40,
+    underHead: true,
+    errorText: "",
+    ...space,
+  };
+}
+
+describe("checkRender's card space", () => {
+  it("fails text on a card's edge, naming the line, not text inside its padding", () => {
+    expect(
+      messages({
+        cardSpace: [
+          card("Waiting for a decision", { edge: { text: "Approve", distance: 0 } }),
+          card("Queue", { edge: { text: "Tapioca", distance: 8 } }),
+        ],
+      }),
+    ).toEqual(['"Approve" in "Waiting for a decision" sits 0px from the card\'s edge, under 8px.']);
+  });
+
+  it("fails desktop cards set apart by two gaps, quoting each card, and passes one region's gap and a phone's stacked rows", () => {
+    const across = {
+      first: "Queue",
+      second: "Pick and pack",
+      across: true,
+      charted: false,
+      gap: 16,
+    };
+    const down = {
+      first: "Pick and pack",
+      second: "The request",
+      across: false,
+      charted: false,
+      gap: 48,
+    };
+    expect([
+      ...messages({ gutters: [across, down] }),
+      ...messages({ gutters: [across, { ...down, gap: 20 }] }),
+      ...messages({ ...PHONE, gutters: [across, down] }),
+    ]).toEqual([
+      'Cards sit 16px apart ("Queue" and "Pick and pack") and 48px apart ("Pick and pack" over "The request").',
+    ]);
+  });
+
+  it("fails one record's cards set a section's gap apart with no title between, past a dashboard's charts", () => {
+    const across = {
+      first: "The request",
+      second: "The customer",
+      across: true,
+      charted: false,
+      gap: 48,
+    };
+    const down = {
+      first: "The request",
+      second: "Recent tickets",
+      across: false,
+      charted: false,
+      gap: 48,
+    };
+    expect([
+      ...messages({ gutters: [across, down] }),
+      ...messages({
+        gutters: [
+          { ...across, gap: 16 },
+          { ...down, gap: 16 },
+        ],
+      }),
+      ...messages({
+        gutters: [
+          { ...across, gap: 16 },
+          { ...down, first: "The request", second: "Orders by week", across: false, charted: true },
+        ],
+      }),
+    ]).toEqual([
+      'Cards sit 48px apart ("The request" and "The customer") with no title between them, a section\'s gap inside one group.',
+    ]);
+  });
+
+  it("fails a wide card with an empty strip over 30% of its width, past a narrow one, a chart's and a table's", () => {
+    const sparse = { width: 1216, innerWidth: 1176, emptiest: 664 };
+    expect(
+      messages({
+        cardSpace: [
+          card("Store", sparse),
+          card("Notes", { ...sparse, underHead: false }),
+          card("Urgent tickets", { width: 480, innerWidth: 440, emptiest: 320 }),
+          card("Orders by week", { ...sparse, charted: true }),
+          card("Open tickets", { ...sparse, table: true }),
+          card("Felix Wong", { width: 852, innerWidth: 812, emptiest: 227 }),
+        ],
+      }),
+    ).toEqual([
+      '"Store" leaves a 664px strip of its 1176px width empty under its head, over 30% of it.',
+      '"Notes" leaves a 664px strip of its 1176px width empty from top to bottom, over 30% of it.',
+    ]);
+  });
+
+  it("passes a wide card that shows its query's load error, which chart-error names instead", () => {
+    const failed = card("Revenue by month", {
+      width: 1216,
+      innerWidth: 1176,
+      emptiest: 433,
+      errorText: "This chart didn’t load. Reload the page to try again.",
+    });
+    expect(messages({ cardSpace: [failed], errorText: failed.errorText })).toEqual([
+      'The page shows "didn\'t load".',
+    ]);
+  });
+
+  it("fails a desktop page whose content leaves an empty strip over 30% of its column, as a card narrowed alone does", () => {
+    expect([
+      ...messages({ pageSpace: [{ width: 1216, emptiest: 448 }] }),
+      ...messages({ pageSpace: [{ width: 1216, emptiest: 120 }] }),
+      ...messages({ ...PHONE, pageSpace: [{ width: 358, emptiest: 200 }] }),
+    ]).toEqual([
+      "The page's content leaves a 448px strip of its 1216px column empty from top to bottom, over 30% of it.",
+    ]);
+  });
+});
+
+function spread(left: string, right: string | null, gap: number): Item<"spreads"> {
+  return {
+    label: "Staff per store",
+    gap,
+    left,
+    right,
+    head: false,
+    figure: false,
+    cardWidth: 1216,
+    holderWidth: 1216,
+  };
+}
+
+describe("checkRender's spread rows", () => {
+  it("fails neighbours in a card's row over 320px apart once per card, a drawn box unquoted, past its head, closer pairs and a narrow ledger", () => {
+    expect(
+      messages({
+        spreads: [
+          spread("Taipei Garden Boba", "4 active", 760),
+          spread("Tokyo Central Boba", "4 active", 742),
+          { ...spread("Staff per store", "Fewest staff", 875), head: true },
+          { ...spread("Opened", "Status", 300), label: "Quality ticket" },
+          {
+            ...spread("Margin", "$1,414,209.70", 390),
+            label: "Margin",
+            figure: true,
+            cardWidth: 544,
+          },
+          { ...spread("Store", "42", 760), label: "Headcount", figure: true },
+          { ...spread("Brown sugar", null, 640), label: "Stock" },
+        ],
+      }),
+    ).toEqual([
+      'In "Staff per store", "Taipei Garden Boba" and "4 active" sit 760px apart in one row with nothing between, over 320px, and 1 more row like it.',
+      'In "Headcount", "Store" and "42" sit 760px apart in one row with nothing between, over 320px.',
+      'In "Stock", "Brown sugar" and a bar sit 640px apart in one row with nothing between, over 320px.',
     ]);
   });
 });

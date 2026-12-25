@@ -47,6 +47,14 @@ function showApp(view: ViewName, content: string): void {
       return this.textContent;
     },
   });
+  // A text lays out as one line, its element's box.
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value(this: Range) {
+      const el = this.startContainer.parentElement;
+      return el === null ? [] : [el.getBoundingClientRect()];
+    },
+  });
   for (const name of VIEWPORT_KEYS) {
     Object.defineProperty(document.documentElement, name, { configurable: true, value: width });
   }
@@ -77,6 +85,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, "checkVisibility");
   Reflect.deleteProperty(HTMLElement.prototype, "innerText");
+  Reflect.deleteProperty(Range.prototype, "getClientRects");
   for (const name of [...VIEWPORT_KEYS, "clientHeight"]) {
     Reflect.deleteProperty(document.documentElement, name);
   }

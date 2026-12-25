@@ -16,7 +16,7 @@ export function textPairFacts(page: PageHelpers) {
   const SKIPPED = "svg, option, textarea, input, [disabled], [aria-disabled='true']";
   // Beside the app's root too: a toast or a banner the app mounts on the body.
   const textPairs = [...document.body.querySelectorAll("*")].flatMap((el) => {
-    if (!page.hasOwnText(el) || el.closest(SKIPPED) !== null || !page.isOwn(el)) {
+    if (page.ownText(el).trim() === "" || el.closest(SKIPPED) !== null || !page.isOwn(el)) {
       return [];
     }
     const style = getComputedStyle(el);
