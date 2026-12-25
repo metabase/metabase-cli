@@ -121,6 +121,11 @@
 }
 
 @layer base {
+  /* Secondary text inside a selected row's tint takes the deeper ink that reads on it. */
+  :where([data-app-root]) :where([class*="bg-brand-subtle"]) {
+    --app-text-secondary: var(--app-text-secondary-selected);
+  }
+
   :where([data-app-root]) :where(*):not(:where(.mb-wrapper *)),
   :where([data-app-root]) :where(*):not(:where(.mb-wrapper *))::before,
   :where([data-app-root]) :where(*):not(:where(.mb-wrapper *))::after {
