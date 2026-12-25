@@ -9,6 +9,7 @@ import {
   tableColumns,
   valueColors,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/charts";
+import { storyPalette } from "../../packages/cli/skill-data/data-app/template/src/kit/story";
 import {
   deriveTokens,
   tokens,
@@ -33,6 +34,8 @@ function plain(measure: string) {
     series_settings: { [measure]: LEAD },
   };
 }
+
+const teal = storyPalette("teal");
 
 describe("chartSettings", () => {
   it("titles the axes in words and gives the measure the series' first color", () => {
@@ -189,6 +192,36 @@ describe("chartSettings' look", () => {
     expectTypeOf<RequiredKeys<Parameters<typeof chartSettings>[0]>>().toEqualTypeOf<
       "measure" | "xTitle" | "yTitle" | "dimensions"
     >();
+  });
+});
+
+describe("chartSettings and boxplotSettings with a story's shades", () => {
+  it("draws the measure in the first shade, with no palette name to read over it, and each value in its own", () => {
+    const settings = chartSettings({
+      measure: "orders",
+      dimensions: ["month", "channel"],
+      xTitle: "",
+      yTitle: "Orders",
+      values: ["walk-in", "delivery"],
+      shades: teal.series,
+    });
+    expect(settings.series_settings).toEqual({
+      orders: { color: teal.series[0] },
+      "walk-in": { color: teal.series[0] },
+      delivery: { color: teal.series[1] },
+    });
+  });
+
+  it("draws the boxes in the first shade", () => {
+    expect(
+      boxplotSettings({ measure: "revenue", xTitle: "", yTitle: "Revenue", shades: teal.series }),
+    ).toEqual({
+      "graph.x_axis.title_text": "",
+      "graph.y_axis.title_text": "Revenue",
+      "graph.y_axis.unpin_from_zero": true,
+      series_settings: { revenue: { color: teal.series[0] } },
+      "boxplot.points_mode": "outliers",
+    });
   });
 });
 
