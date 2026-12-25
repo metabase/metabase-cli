@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+
+import type { ViewFacts } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
+import {
+  checkRender,
+  formatRenderFinding,
+} from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
+import { brandPairs } from "../../packages/cli/skill-data/data-app/template/scripts/render/low-contrast";
+import { quoted } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
+import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
+import { deriveTokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
+import {
+  lookFromInstance,
+  readInstanceLook,
+} from "../../packages/cli/skill-data/data-app/template/scripts/instance-look";
+
+const METABASE_BRAND = brandPairs(deriveTokens(look));
+
+function view(facts: Partial<ViewFacts>): ViewFacts {
+  return {
+    view: "desktop",
+    appShown: true,
+    viewportWidth: 1440,
+    pageWidth: 1440,
+    overflowing: [],
+    cutLeft: [],
+    errorText: "",
+    loading: [],
+    windows: [],
+    textPairs: [],
+    ...facts,
+  };
+}
+
+const PHONE = { view: "mobile", viewportWidth: 390, pageWidth: 390 } as const;
+
+function messages(facts: Partial<ViewFacts>): string[] {
+  return checkRender([view(facts)], METABASE_BRAND).map((finding) => finding.message);
+}
+
+describe("checkRender", () => {
+  it("names what runs past a phone's edge, with its fix", () => {
+    const phone = view({ ...PHONE, pageWidth: 452, overflowing: ["−5.6% vs previous month"] });
+    expect(checkRender([phone], METABASE_BRAND).map(formatRenderFinding)).toEqual([
+      'FAIL overflow mobile The page is 452px wide in a 390px viewport, at "−5.6% vs previous month". Fix: give the element\'s grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose and its rows wrap, or scroll a wide table inside its own region with `overflow-x: auto`.',
+    ]);
+  });
+
+  it("names what is cut off past a phone's left edge, beside what runs past its right", () => {
+    const phone = view({ ...PHONE, overflowing: ["Custom range"], cutLeft: ["30 days"] });
+    expect(messages(phone)).toEqual([
+      'Runs past the right edge: "Custom range".',
+      'Runs past the left edge, where no scroll reaches: "30 days".',
+    ]);
+  });
+
+  it("fails a page whose app never rendered, with its fix", () => {
+    const blankPage = view({ appShown: false });
+    expect(checkRender([blankPage], METABASE_BRAND).map(formatRenderFinding)).toEqual([
+      "FAIL blank desktop The app didn't render: the page shows nothing inside its app root. Fix: read the dev server's output for the build error or the exception that stopped the app, and fix it.",
+    ]);
+  });
+
+  it("flags an error on screen, and stuck loaders by the regions they sit in", () => {
+    const page = {
+      errorText: "Question not found",
+      loading: ["Revenue by month", "Revenue by month", "Orders"],
+    };
+    expect(messages(page)).toEqual([
+      'The page shows "Question not found".',
+      '3 regions are still loading once the page settled: "Revenue by month", "Orders".',
+    ]);
+  });
+
+  it("names three regions still loading, and counts the rest", () => {
+    const loading = ["Revenue", "Orders", "Refunds", "Stores", "Staff"];
+    expect(messages({ loading })).toEqual([
+      '5 regions are still loading once the page settled: "Revenue", "Orders", "Refunds" and 2 more.',
+    ]);
+  });
+
+  it("flags each title Metabase shows in place of a question, and each error a chart draws in its place", () => {
+    const errors = [
+      "Question not found",
+      "There was a problem with your question",
+      "This question didn't finish loading",
+      "Your question took too long",
+      "We're experiencing server issues",
+      "Sorry, you don't have permission to run this query.",
+      "There was a problem with this visualization",
+      "An error occurred displaying this visualization.",
+      "Could not display this chart with this data.",
+      "Gauge visualization requires a number.",
+      "Pivot tables can only be used with aggregated queries.",
+    ];
+    const rulesFor = (errorText: string) =>
+      checkRender([view({ errorText })], METABASE_BRAND).map(({ rule }) => rule);
+    expect(Object.fromEntries(errors.map((error) => [error, rulesFor(error)]))).toEqual(
+      Object.fromEntries(errors.map((error) => [error, ["chart-error"]])),
+    );
+  });
+
+  it("says a finding both views share once, except overflow", () => {
+    const shared = { errorText: "Question not found", overflowing: ["Revenue"] };
+    const findings = checkRender([view(shared), view({ ...shared, ...PHONE })], METABASE_BRAND);
+    expect(findings.map(({ view: name, rule }) => `${name} ${rule}`)).toEqual([
+      "desktop overflow",
+      "desktop chart-error",
+      "mobile overflow",
+    ]);
+  });
+
+  it("passes a window ending on its unit's last day, or of no unit", () => {
+    const lastDate = "2026-05-01T05:59:51+07:00";
+    const windows = [
+      { label: "Revenue by quarter", end: "2026-03-31", lastDate, unit: "quarter" },
+      { label: "A picker of its own", end: "2026-04-29", lastDate, unit: null },
+    ];
+    expect(checkRender([view({ windows })], METABASE_BRAND)).toEqual([]);
+  });
+
+  it("flags a window past the data's last whole day, and one ending partway through its unit", () => {
+    const lastDate = "2026-05-01T05:59:51+07:00";
+    const windows = [
+      { label: "Orders by day", end: "2026-05-01", lastDate, unit: "day" },
+      { label: "Revenue by month", end: "2026-04-15", lastDate, unit: "month" },
+    ];
+    expect(messages({ windows })).toEqual([
+      '"Orders by day" runs through 2026-05-01, but the data ends at 2026-05-01T05:59:51+07:00: the data covers only part of its last period.',
+      '"Revenue by month" ends on 2026-04-15, partway through its last month (to 2026-04-30): its last point holds only part of one.',
+    ]);
+  });
+
+  it("flags text under its contrast floor once per color pair with a count, by WCAG 2's ratio or APCA's lightness", () => {
+    const approve = { label: "Approve", color: "#111111", background: "#7c4ddb", large: false };
+    const textPairs = [
+      approve,
+      approve,
+      { label: "How the chain did", color: "#8a8784", background: "#ffffff", large: true },
+      { label: "Updated daily", color: "#8a8784", background: "#ffffff", large: false },
+      { label: "Reject", color: "#000000", background: "#9257d9", large: false },
+      { label: "Reject", color: "#ffffff", background: "#9257d9", large: false },
+    ];
+    expect(messages({ textPairs })).toEqual([
+      '"Approve" (×2) is #111111 on #7c4ddb: 3.5:1, under 4.5:1.',
+      '"Updated daily" is #8a8784 on #ffffff: 3.5:1, under 4.5:1.',
+      '"Reject" is #000000 on #9257d9: 4.6:1, but its lightness contrast is Lc 33, under Lc 45.',
+    ]);
+  });
+
+  it("holds the look's label on its exact brand to WCAG 2's ratio alone", () => {
+    const pink = deriveTokens(
+      lookFromInstance(readInstanceLook('{"application-colors":{"brand":"#D14E89"}}'), null),
+    );
+    const save = { label: "Save", color: "#000000", background: "#d14e89", large: false };
+    expect([
+      checkRender([view({ textPairs: [save] })], brandPairs(pink)),
+      messages({ textPairs: [save] }),
+    ]).toEqual([
+      [],
+      ['"Save" is #000000 on #d14e89: 5.2:1, but its lightness contrast is Lc 37, under Lc 45.'],
+    ]);
+  });
+});
+
+describe("quoted", () => {
+  it("reads each run of newlines, separators and terminal codes in a label as one space", () => {
+    expect(quoted("Sales\n\nFAIL blank desktop\u2028by store\u001b[2Jnow\u0085end")).toBe(
+      '"Sales FAIL blank desktop by store [2Jnow end"',
+    );
+  });
+
+  it("escapes a quote in a label, so the label ends where its own quote does", () => {
+    expect(quoted('The "Top" stores')).toBe('"The \\"Top\\" stores"');
+  });
+
+  it("cuts a label past 60 characters at 57, with an ellipsis", () => {
+    expect(quoted("x".repeat(61))).toBe(`"${"x".repeat(57)}…"`);
+  });
+});

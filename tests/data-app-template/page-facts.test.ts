@@ -1,0 +1,86 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  collectFacts,
+  pageScript,
+} from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
+import type {
+  CollectArgs,
+  ViewFacts,
+} from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
+import { PAGE_HELPERS } from "../../packages/cli/skill-data/data-app/template/scripts/render/page";
+
+const HELPER_NAMES = ["__name", "dataAppPage", "dataAppFacts", ...Object.keys(PAGE_HELPERS)];
+
+// Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
+// so a helper the page never receives fails here as it would there.
+function runInPage(args: CollectArgs): ViewFacts {
+  new Function(pageScript())();
+  return new Function("args", `return (${String(collectFacts)})(args);`)(args);
+}
+
+// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, and one
+// without it has an empty box, so it doesn't show; every element passes `checkVisibility`, and its
+// rendered text is its text content.
+function layOut(): void {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function box(this: Element) {
+      const [width, height] = (this.getAttribute("data-box") ?? "0 0").split(" ").map(Number);
+      return DOMRect.fromRect({ width, height });
+    },
+  );
+  Object.defineProperty(Element.prototype, "checkVisibility", {
+    configurable: true,
+    value: () => true,
+  });
+  Object.defineProperty(HTMLElement.prototype, "innerText", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.textContent;
+    },
+  });
+}
+
+// The template's `AppRoot`: its fonts' `<style>`, then whatever the app drew.
+function appRoot(content: string): string {
+  return `<div data-app-root="" data-box="1440 900"><style></style>${content}</div>`;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(Element.prototype, "checkVisibility");
+  Reflect.deleteProperty(HTMLElement.prototype, "innerText");
+  for (const name of HELPER_NAMES) {
+    Reflect.deleteProperty(globalThis, name);
+  }
+  document.body.innerHTML = "";
+});
+
+describe("collectFacts", () => {
+  it("reads the template's skeleton and a progress bar with no value as loading, by their regions, not one with a value", () => {
+    layOut();
+    document.body.innerHTML = [
+      '<section aria-label="Revenue by month" data-box="600 200"><div data-slot="skeleton" data-box="200 20"></div></section>',
+      '<section aria-label="Orders" data-box="600 200"><div role="progressbar" data-box="200 4"></div>',
+      '<div role="progressbar" aria-valuenow="40" data-box="200 4"></div></section>',
+    ].join("");
+    expect(runInPage({ view: "desktop" }).loading).toEqual(["Revenue by month", "Orders"]);
+  });
+
+  it("reads a text's label whole, so a check:render line cuts it once, with an ellipsis", () => {
+    layOut();
+    const label = "Orders by month, for every store in the northern region and its annex";
+    document.body.innerHTML = `<div id="root" data-box="1440 900"><p data-box="600 20" style="color: #cccccc">${label}</p></div>`;
+    expect(runInPage({ view: "desktop" }).textPairs).toEqual([
+      { label, color: "#cccccc", background: "#ffffff", large: false },
+    ]);
+  });
+
+  it("reads an app root holding only its style as not shown, and one with a shown title as shown", () => {
+    layOut();
+    document.body.innerHTML = `${appRoot("")}<span data-box="80 20">Diagnostics</span>`;
+    const blankPage = runInPage({ view: "desktop" });
+    document.body.innerHTML = appRoot('<h1 data-box="300 40">Sales</h1>');
+    expect([blankPage.appShown, runInPage({ view: "desktop" }).appShown]).toEqual([false, true]);
+  });
+});
