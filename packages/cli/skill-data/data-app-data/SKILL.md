@@ -248,7 +248,7 @@ function revenueCard(query: MetabaseQueryObject): MetabaseCard {
 <Chart result={useMetabaseQueryObject(revenueByMonth)} spec={revenueCard} size="trend" />;
 ```
 
-- Always pass `visualization`: without one Metabase picks a default, often a table. A chart also takes `chartSettings` from `src/kit/charts.ts`. Which chart, its settings and its size: `data-app-ui`.
+- Always pass `visualization`: without one Metabase picks a default, often a table. Which chart, its settings and its size: `data-app-ui`.
 - A new card re-runs the question: declare `spec` outside the component, or in `useCallback` when it reads state. A chart drawn without `Chart`, such as an `InteractiveQuestion`, builds `card` with `useMemo` keyed on `query` inside a `ChartFrame` (`src/kit/ui.tsx`), which takes a `height` and a child `(width, height) => …`. When a click picks which question or chart shows, pass `shows` too (`data-app-ui`, _Layout_).
 - Render `error` wherever this hook is used: reading only `query` makes a failed question look like endless loading. `Chart` does.
 
