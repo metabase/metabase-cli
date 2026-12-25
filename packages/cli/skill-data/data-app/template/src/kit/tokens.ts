@@ -16,16 +16,25 @@ export const tokens = {
   mode: "light",
 
   fontSans: FONT,
+  fontDisplay: FONT,
   radiusControl: "8px",
 
   bg: "#F9F9FA",
   surface: "#FFFFFF",
   surfaceSubtle: "#F2F2F3",
+  surfaceHover: "#F8F8F9",
   border: "#DCDFE0",
+  borderStrong: "#828A8F",
+  shadowInk: "#1C1B1A",
+
+  mark: "#3B75A7",
+  onMark: "#FFFFFF",
 
   text: "#2F3C45",
   textSecondary: "#656F76",
 
+  primary: "#3B75A7",
+  onPrimary: "#FFFFFF",
   accent: "#509EE3",
   accentSubtle: "#DCECF9",
   accentHover: "#F3F8FD",
@@ -33,8 +42,16 @@ export const tokens = {
   // The SDK's focus ring: Metabase's input-focus blue. It reads 4.2:1 on the selected tint, under
   // text's 4.5:1, so text keeps the accent ink.
   focus: "#1871BF",
+  onAccent: "#1C1B1A",
 
+  positive: "#0C5823",
+  positiveSubtle: "#D8E4DC",
   positiveInk: "#0C5823",
+  warning: "#B47800",
+  warningSubtle: "#F3E9D6",
+  warningInk: "#8B5F07",
+  negative: "#B82A24",
+  negativeSubtle: "#F4DDDC",
   negativeInk: "#B82A24",
 
   charts: CHARTS,

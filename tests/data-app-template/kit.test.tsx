@@ -14,7 +14,6 @@ import {
 import {
   AppError,
   AppRoot,
-  Skeleton,
   useNarrow,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
@@ -22,7 +21,12 @@ const UI_CSS = join(
   dirname(fileURLToPath(import.meta.url)),
   "../../packages/cli/skill-data/data-app/template/src/kit/ui.module.css",
 );
+const INDEX_CSS = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../packages/cli/skill-data/data-app/template/src/index.css",
+);
 const CSS_VAR_READ = /var\((--[\w-]+)/g;
+const BREAKPOINT_SM = /--breakpoint-sm: ([^;]+);/;
 
 function appRootIn(container: HTMLElement): HTMLElement {
   const root = container.querySelector("[data-app-root]");
@@ -119,53 +123,62 @@ describe("AppRoot", () => {
   });
 });
 
-describe("Skeleton", () => {
-  it("holds the given height at full width, hidden from assistive tech", () => {
-    const skeleton = render(<Skeleton height={40} />).container.firstElementChild;
-    if (!(skeleton instanceof HTMLElement)) {
-      throw new Error("Skeleton rendered no element");
-    }
-    expect({
-      ariaHidden: skeleton.getAttribute("aria-hidden"),
-      height: skeleton.style.height,
-      width: skeleton.style.width,
-    }).toEqual({ ariaHidden: "true", height: "40px", width: "100%" });
-  });
-});
+interface MatchMediaStub {
+  queries: string[];
+  listeners: Set<EventListenerOrEventListenerObject>;
+}
 
-describe("useNarrow", () => {
-  it("is true at a phone's width and follows the media query when it changes", () => {
-    let narrow = true;
-    const listeners = new Set<EventListenerOrEventListenerObject>();
-    const original = window.matchMedia;
-    onTestFinished(() => {
-      window.matchMedia = original;
-    });
-    window.matchMedia = (query: string) => ({
+function stubMatchMedia(matches: (query: string) => boolean): MatchMediaStub {
+  const stub: MatchMediaStub = { queries: [], listeners: new Set() };
+  const original = window.matchMedia;
+  onTestFinished(() => {
+    window.matchMedia = original;
+  });
+  window.matchMedia = (query: string) => {
+    stub.queries.push(query);
+    return {
       get matches() {
-        return narrow && query === "(max-width: 720px)";
+        return matches(query);
       },
       media: query,
       onchange: null,
       addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
-        listeners.add(listener);
+        stub.listeners.add(listener);
       },
       removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
-        listeners.delete(listener);
+        stub.listeners.delete(listener);
       },
       addListener: () => {},
       removeListener: () => {},
       dispatchEvent: () => false,
-    });
+    };
+  };
+  return stub;
+}
+
+describe("useNarrow", () => {
+  it("asks for the widths below Tailwind's `sm` breakpoint, so the two never both apply", () => {
+    const breakpoint = BREAKPOINT_SM.exec(readFileSync(INDEX_CSS, "utf8"));
+    if (breakpoint === null) {
+      throw new Error("index.css sets no --breakpoint-sm");
+    }
+    const stub = stubMatchMedia(() => false);
+    renderHook(() => useNarrow());
+    expect(new Set(stub.queries)).toEqual(new Set([`(width < ${breakpoint[1]})`]));
+  });
+
+  it("is true at a phone's width and follows the media query when it changes", () => {
+    let narrow = true;
+    const stub = stubMatchMedia(() => narrow);
 
     const { result } = renderHook(() => useNarrow());
     expect(result.current).toBe(true);
-    expect(listeners.size).toBe(1);
+    expect(stub.listeners.size).toBe(1);
 
     narrow = false;
     act(() => {
       const change = new Event("change");
-      for (const listener of listeners) {
+      for (const listener of stub.listeners) {
         if (typeof listener === "function") {
           listener(change);
         } else {
