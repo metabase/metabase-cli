@@ -7,6 +7,7 @@ import {
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 import { brandPairs } from "../../packages/cli/skill-data/data-app/template/scripts/render/low-contrast";
 import { quoted } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
+import type { RenderSettings } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
 import type { Item } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import { deriveTokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
@@ -31,7 +32,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     errorText: "",
     loading: [],
     metabaseTables: [],
-    firstScreen: { controls: 0, charts: 0, rows: 0, figures: 0 },
+    firstScreen: { controls: 0, charts: 0, rows: 0, figures: 0, pickers: 0, blankPickers: 0 },
     periodNamed: null,
     windows: [],
     periodControls: 0,
@@ -194,7 +195,7 @@ describe("checkRender", () => {
   });
 
   it("flags a desktop first screen that holds a picker and no data, past a phone's and one that opens on data", () => {
-    const picker = { controls: 1, charts: 0, rows: 0, figures: 1 };
+    const picker = { controls: 1, charts: 0, rows: 0, figures: 1, pickers: 0, blankPickers: 0 };
     expect([
       ...messages({ firstScreen: picker }),
       ...messages({ ...PHONE, firstScreen: picker }),
@@ -206,7 +207,7 @@ describe("checkRender", () => {
   });
 
   it("passes a first screen with no data when the page shows a load error, which chart-error names", () => {
-    const picker = { controls: 1, charts: 0, rows: 0, figures: 0 };
+    const picker = { controls: 1, charts: 0, rows: 0, figures: 0, pickers: 0, blankPickers: 0 };
     expect(
       messages({
         firstScreen: picker,
@@ -216,7 +217,7 @@ describe("checkRender", () => {
   });
 
   it("flags a first screen with one row and two figures, and passes one with two rows, three figures or a chart", () => {
-    const picker = { controls: 1, charts: 0, rows: 1, figures: 2 };
+    const picker = { controls: 1, charts: 0, rows: 1, figures: 2, pickers: 0, blankPickers: 0 };
     expect([
       ...messages({ firstScreen: picker }),
       ...messages({ firstScreen: { ...picker, rows: 2 } }),
@@ -224,6 +225,22 @@ describe("checkRender", () => {
       ...messages({ firstScreen: { ...picker, charts: 1 } }),
     ]).toEqual([
       "The first screen holds a control and, until something is picked, no chart, at most 1 table row and under 3 figures.",
+    ]);
+  });
+
+  it("flags a form whose pickers all open blank, past one with a choice made and a page of another playbook", () => {
+    const pickers = { controls: 3, charts: 0, rows: 4, figures: 6, pickers: 2, blankPickers: 2 };
+    const form = { ...SETTINGS, playbook: "form-tool" } as const;
+    const said = (firstScreen: typeof pickers, settings: RenderSettings) =>
+      checkRender([view({ firstScreen })], settings).map((finding) => finding.message);
+    expect([
+      said(pickers, form),
+      said({ ...pickers, blankPickers: 1 }, form),
+      said(pickers, SETTINGS),
+    ]).toEqual([
+      ["The form's 2 pickers all open blank, with nothing chosen until the user picks."],
+      [],
+      [],
     ]);
   });
 
