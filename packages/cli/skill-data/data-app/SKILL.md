@@ -69,7 +69,7 @@ cd data_apps/sales-overview &&
 
 `mb data-app sdk-version` reads the instance's version and, from the registry `npm install` uses, answers the SDK tag published for that Metabase major: its stable tag, or while it has none, its beta, then its alpha. Installing the tag writes the version it points at into `package.json` (`^0.65.1`), in place of the template's `*` or any version an existing project named. Run the block as one command: it stops at the first failure, so a refused tag installs nothing, where a plain `npm install` would install `latest` for the template's `*`. Never install a tag you picked yourself. When `package.json` already points the SDK at a local build (`file:` or `link:`), run only `npm install && npm run typecheck`. `sdk-version` fails on a development build (`vUNKNOWN`, `vLOCAL_DEV`, a `-SNAPSHOT` tag), which no published SDK matches: ask the user which SDK build to install. On any other failure, stop and tell the user what it says. The starter renders "Hello, data app".
 
-The template is the bundle contract. Don't edit `package.json` by hand, and never rewrite `vite.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `tsconfig.json` or `src/index.tsx`: `vite.config.ts` exports `dataAppConfig()` (its only option is `port`) merged with the template's `instanceFonts()` plugin, which relays the instance's fonts to the preview, and its `devUrlFile()` plugin, which records the preview's URL for `check:render`: keep them, and `src/index.tsx` default-exports the `DataAppFactory` — change it only to add a `providerProps` key. Metabase and the dev preview each wrap the app in a `<MetabaseProvider>`, so the app never renders one.
+The template is the bundle contract. Don't edit `package.json` by hand, and never rewrite `vite.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `tsconfig.json` or `src/index.tsx`: `vite.config.ts` exports `dataAppConfig()` (its only option is `port`) merged with the template's `instanceFonts()` and `devUrlFile()` plugins: keep them, and `src/index.tsx` default-exports the `DataAppFactory` — change it only to add a `providerProps` key. Metabase and the dev preview each wrap the app in a `<MetabaseProvider>`, so the app never renders one.
 
 **An existing project.** Before changing an app you didn't scaffold in this session, pass four checks:
 
@@ -86,9 +86,7 @@ An app whose `src/` has a `metabase.schema.ts` keeps its questions and actions i
 
 <!-- /requires -->
 
-An app with no `src/kit/ui.tsx` predates the kit: keep its own patterns and plain elements, or ask the user whether to scaffold a fresh project and port the code over.
-
-The brief and render check (`npm run brief`, `check:render`) apply to an app whose `package.json` has those scripts. An app without them keeps its own look: follow its existing patterns, add no brief, look or tokens, and pass its own tests and typecheck. Move it onto the current template only when the user asks.
+An app with no `src/kit/ui.tsx` predates the kit, and one whose `package.json` lacks `brief` or `check:render` skips those steps: it keeps its own patterns and look, with no brief or tokens added, and passes its own tests and typecheck. Move it onto the current template only when the user asks.
 
 ## Dev preview
 
