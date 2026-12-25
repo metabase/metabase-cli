@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  briefPlaybook,
+  checkApp,
   checkSource,
   formatFinding,
 } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
@@ -11,6 +13,8 @@ const APP = "src/App.tsx";
 function at({ line, rule, message }: Finding): string {
   return `${line} ${rule} ${message}`;
 }
+
+const sources = (entries: Record<string, string>) => new Map(Object.entries(entries));
 
 function panel(children: string[]): string {
   return ["export const A = () => (", "  <div>", ...children, "  </div>", ");"].join("\n");
@@ -146,5 +150,118 @@ describe("checkSource", () => {
   it("quotes an id access a formatter broke over two lines on one line", () => {
     const code = panel(["    <span>{row", "      .store_id}</span>"]);
     expect(checkSource(APP, code).map(at)).toEqual(["3 raw-id Shows a raw id: row.store_id."]);
+  });
+});
+
+function chart(name: string, visualization: string): string {
+  return [
+    `export function ${name}() {`,
+    `  const card = useMemo(() => ({ query, visualization: "${visualization}" }), [query]);`,
+    "  return <StaticQuestion card={card} height={320} />;",
+    "}",
+  ].join("\n");
+}
+
+function floor(file: string, charts: number): string[] {
+  return [file, `This page draws ${charts} Metabase chart${charts === 1 ? "" : "s"}, under 2.`];
+}
+
+function found(app: Map<string, string>): string[][] {
+  return checkApp(app, "monitor").map((finding) => [finding.file, finding.message]);
+}
+
+describe("checkApp", () => {
+  it("passes a dashboard page with two Metabase charts, and holds an app of no kind to none", () => {
+    const twoCharts = `${chart("Trend", "line")}\n${chart("Mix", "bar")}`;
+    const table = chart("Orders", "table");
+    expect([
+      ...checkApp(sources({ [APP]: twoCharts }), "monitor"),
+      ...checkApp(sources({ [APP]: table }), null),
+    ]).toEqual([]);
+  });
+
+  it("counts one per element, an element drawn per item of a list as two, and the larger branch of a condition", () => {
+    const app = sources({
+      "src/pages/Sales.tsx": [
+        "export default function Sales() {",
+        '  const card = useMemo(() => ({ query, visualization: narrow ? "row" : "pie" }), [query]);',
+        "  return <StaticQuestion card={card} height={320} />;",
+        "}",
+      ].join("\n"),
+      "src/pages/Stores.tsx": [
+        "export default function Stores() {",
+        "  return <div>{stores.map((store) => <Chart key={store} result={result} spec={spec} />)}</div>;",
+        "}",
+      ].join("\n"),
+      "src/pages/Mix.tsx": [
+        "export default function Mix() {",
+        "  return wide ? <Chart result={a} spec={bar} /> : <Chart result={a} spec={row} />;",
+        "}",
+      ].join("\n"),
+    });
+    expect(found(app)).toEqual([floor("src/pages/Sales.tsx", 1), floor("src/pages/Mix.tsx", 1)]);
+  });
+
+  it("follows the app's own components through relative and aliased imports, and counts no spec left undrawn", () => {
+    const app = sources({
+      "src/components/Pair.tsx": [
+        'import { Chart } from "@/components/app";',
+        "export function Pair() {",
+        "  return <><Chart result={a} spec={trend} /><Chart result={b} spec={mix} /></>;",
+        "}",
+      ].join("\n"),
+      "src/components/Trend.tsx": chart("Trend", "line"),
+      "src/components/index.ts": 'export { Trend } from "./Trend";',
+      "src/specs.ts": 'export const weekly = { query, visualization: "line" };',
+      "src/pages/Sales.tsx": [
+        'import { Pair } from "../components/Pair";',
+        "export default function Sales() {",
+        "  return <Pair />;",
+        "}",
+      ].join("\n"),
+      "src/pages/Orders/index.tsx": [
+        'import { Trend } from "@/components";',
+        'import { weekly } from "@/specs";',
+        "export default function Orders() {",
+        "  return <Trend />;",
+        "}",
+      ].join("\n"),
+      "src/pages/helpers.tsx": "export const label = (name: string) => <b>{name}</b>;",
+    });
+    expect(found(app)).toEqual([floor("src/pages/Orders/index.tsx", 1)]);
+  });
+
+  it("counts no card that spells out only a table or a number, and any card it can't read", () => {
+    const app = sources({
+      "src/pages/Orders.tsx": [
+        "export default function Orders() {",
+        '  const card = useMemo(() => ({ query, visualization: "table" }), [query]);',
+        '  return <><StaticQuestion card={card} /><StaticQuestion card={{ query, visualization: wide ? "pivot" : "object" }} /></>;',
+        "}",
+      ].join("\n"),
+      "src/pages/Sales.tsx": [
+        'const total = (query) => ({ query, visualization: "scalar" });',
+        "export default function Sales() {",
+        '  return <><Chart result={a} spec={total} /><Chart result={b} spec={(query) => ({ query, visualization: "bar" })} /></>;',
+        "}",
+      ].join("\n"),
+      "src/pages/Trend.tsx": [
+        'import { trend } from "@metabase/specs";',
+        "export default function Trend() {",
+        "  return <><Chart result={a} spec={trend} /><StaticQuestion card={{ query, visualization: TREND }} /></>;",
+        "}",
+      ].join("\n"),
+    });
+    expect(found(app)).toEqual([floor("src/pages/Orders.tsx", 0), floor("src/pages/Sales.tsx", 1)]);
+  });
+});
+
+describe("briefPlaybook", () => {
+  it("reads a known playbook from its line, and nothing from an unknown one or no brief", () => {
+    expect([
+      briefPlaybook("# Brief\nPlaybook: monitor\nJob: x"),
+      briefPlaybook("Playbook: dashboard"),
+      briefPlaybook(null),
+    ]).toEqual(["monitor", null, null]);
   });
 });

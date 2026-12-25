@@ -16,6 +16,8 @@ import {
 
 const METABASE_BRAND = brandPairs(deriveTokens(look));
 
+const SETTINGS = { brand: METABASE_BRAND, playbook: null };
+
 function view(facts: Partial<ViewFacts>): ViewFacts {
   return {
     view: "desktop",
@@ -28,7 +30,9 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     errorText: "",
     loading: [],
     metabaseTables: [],
+    periodNamed: null,
     windows: [],
+    periodControls: 0,
     textPairs: [],
     ...facts,
   };
@@ -37,7 +41,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
 const PHONE = { view: "mobile", viewportWidth: 390, pageWidth: 390 } as const;
 
 function messages(facts: Partial<ViewFacts>): string[] {
-  return checkRender([view(facts)], METABASE_BRAND).map((finding) => finding.message);
+  return checkRender([view(facts)], SETTINGS).map((finding) => finding.message);
 }
 
 const ACCENT = "#509ee3";
@@ -56,13 +60,13 @@ function row(y: number, width: number) {
 }
 
 function barChart(title: string, marks: ReturnType<typeof mark>[]) {
-  return { title, marks };
+  return { title, texts: [], marks };
 }
 
 describe("checkRender", () => {
   it("names what runs past a phone's edge, with its fix", () => {
     const phone = view({ ...PHONE, pageWidth: 452, overflowing: ["−5.6% vs previous month"] });
-    expect(checkRender([phone], METABASE_BRAND).map(formatRenderFinding)).toEqual([
+    expect(checkRender([phone], SETTINGS).map(formatRenderFinding)).toEqual([
       'FAIL overflow mobile The page is 452px wide in a 390px viewport, at "−5.6% vs previous month". Fix: give the element\'s grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose and its rows wrap, or scroll a wide table inside its own region with `overflow-x: auto`.',
     ]);
   });
@@ -77,7 +81,7 @@ describe("checkRender", () => {
 
   it("fails a page whose app never rendered, with its fix", () => {
     const blankPage = view({ appShown: false });
-    expect(checkRender([blankPage], METABASE_BRAND).map(formatRenderFinding)).toEqual([
+    expect(checkRender([blankPage], SETTINGS).map(formatRenderFinding)).toEqual([
       "FAIL blank desktop The app didn't render: the page shows nothing inside its app root. Fix: read the dev server's output for the build error or the exception that stopped the app, and fix it.",
     ]);
   });
@@ -99,8 +103,12 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("passes even bars stacked on others, a flat series beside another, and dots or swatches", () => {
+  it("passes even bars over time or stacked on others, a flat series beside another, and dots or swatches", () => {
     const charts = [
+      {
+        ...barChart("Orders by month", [column(0, 200), column(60, 196), column(120, 198)]),
+        texts: ["Jan 2026", "Feb 2026", "Mar 2026", "Orders"],
+      },
       barChart("Orders by status", [
         column(0, 200),
         column(60, 196),
@@ -128,6 +136,16 @@ describe("checkRender", () => {
       ]),
     ];
     expect(messages({ charts })).toEqual([]);
+  });
+
+  it("reads month names as whole words, so categories that start like one are still flat", () => {
+    const chart = {
+      ...barChart("By team", [column(0, 200), column(60, 196), column(120, 198)]),
+      texts: ["Marketing", "Janitorial", "Decorating", "Spend"],
+    };
+    expect(messages({ charts: [chart] })).toEqual([
+      '"By team" draws 3 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
+    ]);
   });
 
   it("flags an error on screen, and stuck loaders by the regions they sit in", () => {
@@ -163,7 +181,7 @@ describe("checkRender", () => {
       "Pivot tables can only be used with aggregated queries.",
     ];
     const rulesFor = (errorText: string) =>
-      checkRender([view({ errorText })], METABASE_BRAND).map(({ rule }) => rule);
+      checkRender([view({ errorText })], SETTINGS).map(({ rule }) => rule);
     expect(Object.fromEntries(errors.map((error) => [error, rulesFor(error)]))).toEqual(
       Object.fromEntries(errors.map((error) => [error, ["chart-error"]])),
     );
@@ -171,7 +189,7 @@ describe("checkRender", () => {
 
   it("says a finding both views share once, except overflow", () => {
     const shared = { errorText: "Question not found", overflowing: ["Revenue"] };
-    const findings = checkRender([view(shared), view({ ...shared, ...PHONE })], METABASE_BRAND);
+    const findings = checkRender([view(shared), view({ ...shared, ...PHONE })], SETTINGS);
     expect(findings.map(({ view: name, rule }) => `${name} ${rule}`)).toEqual([
       "desktop overflow",
       "desktop chart-error",
@@ -202,7 +220,7 @@ describe("checkRender", () => {
       { label: "Revenue by quarter", end: "2026-03-31", lastDate, unit: "quarter" },
       { label: "A picker of its own", end: "2026-04-29", lastDate, unit: null },
     ];
-    expect(checkRender([view({ windows })], METABASE_BRAND)).toEqual([]);
+    expect(checkRender([view({ windows })], SETTINGS)).toEqual([]);
   });
 
   it("flags a window past the data's last whole day, and one ending partway through its unit", () => {
@@ -215,6 +233,39 @@ describe("checkRender", () => {
       '"Orders by day" runs through 2026-05-01, but the data ends at 2026-05-01T05:59:51+07:00: the data covers only part of its last period.',
       '"Revenue by month" ends on 2026-04-15, partway through its last month (to 2026-04-30): its last point holds only part of one.',
     ]);
+  });
+
+  it("flags a monitor's chart over time when nothing on the page picks its range", () => {
+    const trend = {
+      title: "Revenue by month",
+      texts: ["Jan 2026", "Feb 2026", "Mar 2026"],
+      marks: [],
+    };
+    const monitor = { ...SETTINGS, playbook: "monitor" } as const;
+    expect(checkRender([view({ charts: [trend] })], monitor)).toEqual([
+      {
+        view: "desktop",
+        rule: "no-range",
+        message:
+          '"Revenue by month" runs over time, but nothing on the page picks the range it shows.',
+        fix: "give the page its range: `RangeBar` (`src/components/app/range-bar.tsx`) above the figures, its presets counted back from the data's last date, and every figure's query over the range it picks; a page that shows one period picks it with `PeriodPicker`",
+      },
+    ]);
+  });
+
+  it("passes a monitor with a period control, one whose axis counts in numbers, and a page of another playbook", () => {
+    const trend = {
+      title: "Revenue by month",
+      texts: ["Jan 2026", "Feb 2026", "Mar 2026"],
+      marks: [],
+    };
+    const amounts = { title: "Orders by size", texts: ["1000", "2000", "3000"], marks: [] };
+    const monitor = { ...SETTINGS, playbook: "monitor" } as const;
+    expect([
+      checkRender([view({ charts: [trend], periodControls: 1 })], monitor),
+      checkRender([view({ charts: [amounts] })], monitor),
+      checkRender([view({ charts: [trend] })], SETTINGS),
+    ]).toEqual([[], [], []]);
   });
 
   it("flags text under its contrast floor once per color pair with a count, by WCAG 2's ratio or APCA's lightness", () => {
@@ -240,7 +291,7 @@ describe("checkRender", () => {
     );
     const save = { label: "Save", color: "#000000", background: "#d14e89", large: false };
     expect([
-      checkRender([view({ textPairs: [save] })], brandPairs(pink)),
+      checkRender([view({ textPairs: [save] })], { ...SETTINGS, brand: brandPairs(pink) }),
       messages({ textPairs: [save] }),
     ]).toEqual([
       [],

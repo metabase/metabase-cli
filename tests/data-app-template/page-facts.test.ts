@@ -19,14 +19,14 @@ function runInPage(args: CollectArgs): ViewFacts {
   return new Function("args", `return (${String(collectFacts)})(args);`)(args);
 }
 
-// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, and one
+// jsdom lays nothing out: an element's box comes from its `data-box="width height x y"`, and one
 // without it has an empty box, so it doesn't show; every element passes `checkVisibility`, and its
 // rendered text is its text content.
 function layOut(): void {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
     function box(this: Element) {
-      const [width, height] = (this.getAttribute("data-box") ?? "0 0").split(" ").map(Number);
-      return DOMRect.fromRect({ width, height });
+      const [width, height, x, y] = (this.getAttribute("data-box") ?? "0 0").split(" ").map(Number);
+      return DOMRect.fromRect({ x, y, width, height });
     },
   );
   Object.defineProperty(Element.prototype, "checkVisibility", {
@@ -84,6 +84,19 @@ describe("collectFacts", () => {
     expect([blankPage.appShown, runInPage({ view: "desktop" }).appShown]).toEqual([false, true]);
   });
 
+  it("counts the app's own controls that pick a date or a period, not other buttons or Metabase's", () => {
+    layOut();
+    document.body.innerHTML = [
+      '<div role="radio" data-box="80 32">12 months</div>',
+      '<button data-box="80 32">All time</button>',
+      '<input type="date" data-box="120 32" />',
+      '<button aria-label="Pick the target day" data-box="32 32"></button>',
+      '<button data-box="80 32">Export</button>',
+      '<div class="mb-wrapper"><button data-box="80 32">Previous 30 days</button></div>',
+    ].join("");
+    expect(runInPage({ view: "desktop" }).periodControls).toBe(4);
+  });
+
   it("reads a chart's bars from the shapes that fill", () => {
     layOut();
     document.body.innerHTML = `<div class="x_chartFrame"><svg data-box="560 244">
@@ -95,6 +108,7 @@ describe("collectFacts", () => {
     expect(runInPage({ view: "desktop" }).charts).toEqual([
       {
         title: null,
+        texts: [],
         marks: [{ fill: "#ff5c8a", x: 0, y: 0, width: 66, height: 5 }],
       },
     ]);

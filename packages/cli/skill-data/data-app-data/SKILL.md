@@ -214,6 +214,7 @@ const rows = data?.rows ?? []; // row.CREATED_AT, row.revenue, typed from jsType
 - `data` is `null` until the first answer, and stays `null` while the query is held back with `enabled: false` — show the before-a-choice state then. Otherwise `isLoading` is true while a run is in flight (it stays false while held back), and `data.rows.length === 0` is empty.
 - `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. A failed region shows `LoadError` (`src/components/app`), with "Try again" from the hook's `refetch`; the server's message stays in the diagnostics feed.
 - Call each hook once, in the highest component that needs the data, and pass the result down. Never call a hook in a loop or a condition.
+- A list sorts by what matters, shows `LIST_PAGE_SIZE` rows or pages with `DataTable` or `Pager`, and says how many the rest are.
 
 ## Charts: `useMetabaseQueryObject`
 
@@ -249,7 +250,7 @@ function revenueCard(query: MetabaseQueryObject): MetabaseCard {
 ```
 
 - Always pass `visualization`: without one Metabase picks a default, often a table. Which chart, its settings and its size: `data-app-ui`.
-- A new card re-runs the question: declare `spec` outside the component, or in `useCallback` when it reads state. A chart drawn without `Chart`, such as an `InteractiveQuestion`, builds `card` with `useMemo` keyed on `query` inside a `ChartFrame` (`src/kit/ui.tsx`), which takes a `height` and a child `(width, height) => …`. When a click picks which question or chart shows, pass `shows` too (`data-app-ui`, _Layout_).
+- A new card re-runs the question: declare `spec` outside the component, or in `useCallback` when it reads state. A chart drawn without `Chart`, such as an `InteractiveQuestion`, builds `card` with `useMemo` keyed on `query` inside a `ChartFrame` (`src/kit/ui.tsx`; sizing and `shows`: `data-app-ui`, _Layout_).
 - Render `error` wherever this hook is used: reading only `query` makes a failed question look like endless loading. `Chart` does.
 
 ## Runtime clauses
@@ -300,7 +301,7 @@ Each column type's operators are in `references/operators.md`.
 
 - `filter(...)` takes one value (`filter(col, "=", 42)`): `filter(col, "=", [a, b])` compiles but is not an IN filter, and several filters AND together. So a filter picks one value or All; for a multi-select, ask the user whether a single choice will do.
 - Text operators are case-sensitive, with no option to change it: say so in the search box's placeholder.
-- `time-interval` (`[-30, "day"]`, `[0, "year"]` for this year) is relative to when the query runs, never to the data's last date, so a window counted back from the data takes `between` with `completeWindow` (_Know the data first_). A fixed window belongs in the question, not the hook.
+- `time-interval` (`[-30, "day"]`, `[0, "year"]` for this year) is relative to when the query runs, so a window counted back from the data's last date takes `between` with `completeWindow` (_Know the data first_). A fixed window belongs in the question, not the hook.
 - On a rows question, aggregate with any of `aggregations.count`, `sum`, `avg`, `median`, `min`, `max`, `distinct`, naming each result (`{ name: "revenue" }`) to order or read it by — two unnamed results of one operator collide, and generated names such as `sum_2` aren't stable. Never aggregate an aggregated question at runtime: a sum over its rows is wrong for distinct counts, averages, ratios and levels such as MRR. A runtime filter only picks its rows. So a date filter on it offers presets of whole, complete buckets at the question's own grain (Last month, Last 12 months on a month question), each range from the first bucket's start to the last bucket's start, and no Custom range; a KPI shows one bucket, as `scalar` (a `smartscalar` filtered to one bucket loses its comparison), with no All time. A filter on a column needs a question broken out by that column too; its All is no clause when the panel shows that column (a series per value), and otherwise a second question without that breakout, both hooks called and switched with `enabled`. When a request needs more, say so.
 - A sort the user picks: map each choice to a column explicitly (`{ revenue: "revenue", orders: "order_count" }`) rather than passing the user's value through.
 - `enabled: false` holds the query back, for example until the user picks an item.
