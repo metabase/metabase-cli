@@ -92,6 +92,43 @@ describe("parseJsonResult", () => {
   });
 });
 
+describe("parseJsonResult on a leading byte order mark", () => {
+  it("parses a body whose first character is U+FEFF", () => {
+    expect(parseJsonResult('\uFEFF{"id":1,"name":"x"}', Person)).toEqual({
+      ok: true,
+      value: { id: 1, name: "x" },
+    });
+  });
+
+  it("reports the schema mismatch rather than the mark when the marked body has the wrong shape", () => {
+    const result = parseJsonResult('\uFEFF{"id":"x","name":"y"}', Person, { source: "--file" });
+    assert(!result.ok, "expected failure");
+    assert(result.error instanceof ValidationError, "expected ValidationError");
+    expect(result.error.message).toBe("--file: value did not match expected schema");
+  });
+
+  it("strips only the first mark, leaving a second one as the content it is", () => {
+    const result = parseJsonResult('\uFEFF\uFEFF{"id":1,"name":"x"}', Person, { source: "--file" });
+    assert(!result.ok, "expected failure");
+    assert(result.error instanceof ConfigError, "expected ConfigError");
+    expect(result.error.message).toContain("--file: invalid JSON: ");
+  });
+
+  it("rejects a body that is nothing but the mark", () => {
+    const result = parseJsonResult("\uFEFF", z.unknown(), { source: "--file" });
+    assert(!result.ok, "expected failure");
+    assert(result.error instanceof ConfigError, "expected ConfigError");
+    expect(result.error.message).toBe("--file: invalid JSON: Unexpected end of JSON input");
+  });
+
+  it("keeps a mark that sits inside a string value", () => {
+    expect(parseJson('\uFEFF{"id":1,"name":"\uFEFFx"}', Person)).toEqual({
+      id: 1,
+      name: "\uFEFFx",
+    });
+  });
+});
+
 describe("parseJsonResult round-trip with z.unknown()", () => {
   it.each<[string, unknown]>([
     ["null", null],

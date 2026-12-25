@@ -4,6 +4,8 @@ import { ConfigError, errorMessage, ValidationError } from "./errors";
 
 export const JSON_CONTENT_TYPE = "application/json";
 
+const BYTE_ORDER_MARK = "\uFEFF";
+
 // A request body that is JSON text already, sent as it stands.
 export class JsonText {
   readonly text: string;
@@ -37,7 +39,7 @@ export function parseJsonResult<T>(
   const sourcePrefix = opts.source === undefined ? "" : `${opts.source}: `;
   let raw: unknown;
   try {
-    raw = JSON.parse(input);
+    raw = JSON.parse(withoutByteOrderMark(input));
   } catch (error) {
     return {
       ok: false,
@@ -79,6 +81,13 @@ export function parseJsonOrPlain<T>(
     throw attempt.error;
   }
   return parseJson(JSON.stringify(text), schema, opts);
+}
+
+// Windows text tooling — PowerShell's `Out-File` and `>`, Notepad — prefixes UTF-8 output with a
+// byte order mark, which JSON.parse rejects. Only the leading mark is an encoding signature; a
+// second one is content, and so is one anywhere else in the text.
+function withoutByteOrderMark(input: string): string {
+  return input.startsWith(BYTE_ORDER_MARK) ? input.slice(BYTE_ORDER_MARK.length) : input;
 }
 
 function isJsonContentType(contentType: string | null): boolean {
