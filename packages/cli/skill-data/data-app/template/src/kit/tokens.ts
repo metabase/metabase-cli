@@ -1,17 +1,33 @@
 import type { CSSProperties } from "react";
 
 import { look } from "../look";
-import { METABASE_BRAND, METABASE_FONT, METABASE_FONT_FILES } from "./palette";
+import {
+  MIX_STEP,
+  along,
+  apcaContrast,
+  breakoutShades,
+  contrast,
+  deepening,
+  deepest,
+  mix,
+  toward,
+} from "./color";
+import {
+  BLACK,
+  CATEGORY_SEEDS,
+  METABASE_BRAND,
+  METABASE_FONT,
+  METABASE_FONT_FILES,
+  NEAR_BLACK,
+  WHITE,
+} from "./palette";
 import type { FontFile, Look } from "./palette";
 
 export const TEXT_CONTRAST = 4.5;
 // A little over the floor, so a rounding step in a mix never lands a color under it.
 const TEXT_TARGET = 4.6;
-const MIX_STEP = 0.01;
+const NON_TEXT_TARGET = 3.1;
 const MODE = "light";
-const WHITE = "#FFFFFF";
-const NEAR_BLACK = "#1C1B1A";
-const BLACK = "#000000";
 // How much of the brand tints the selected row and a checked state, and a row under the pointer:
 // for Metabase's brand they give #DCECF9, beside Metabase's own #DAEBF9, and its own #F3F8FD.
 const SELECTED_TINT = 0.2;
@@ -52,13 +68,16 @@ export const METABASE_TOKENS = {
 // The tokens a brand replaces, Metabase's own among them. Its brand is 2.9:1 on white, so the
 // template gives its text and its filled button the deeper #386C99 and #3B75A7, which are the
 // template's own: Metabase fills its button with the brand as it is. The SDK's focus ring takes
-// Metabase's input-focus blue, which reads 4.2:1 on the selected tint, under text's 4.5:1.
+// Metabase's input-focus blue, which reads 4.2:1 on the selected tint, under text's 4.5:1. A line or
+// dot takes #4896DB, the template's own too: the brand deepened to 3.15:1 on white, past the 3.1:1 a
+// thin mark needs.
 const METABASE_BRAND_TOKENS = {
   accent: METABASE_BRAND,
   accentSubtle: "#DCECF9",
   accentHover: "#F3F8FD",
   accentInk: "#386C99",
   focus: "#1871BF",
+  accentLine: "#4896DB",
   onAccent: NEAR_BLACK,
 
   primary: "#3B75A7",
@@ -70,75 +89,38 @@ const METABASE_BRAND_TOKENS = {
 type BrandTokens = typeof METABASE_BRAND_TOKENS;
 type Grounds = typeof METABASE_TOKENS;
 
-function parseHex(hex: string): number[] {
-  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!match) {
-    throw new Error(`Write ${hex} as #RRGGBB`);
-  }
-  return [match[1], match[2], match[3]].map((pair) => Number.parseInt(pair, 16));
-}
-
-function toHex(rgb: number[]): string {
-  const pairs = rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0"));
-  return `#${pairs.join("")}`.toUpperCase();
-}
-
-function mix(from: string, to: string, amount: number): string {
-  const to255 = parseHex(to);
-  return toHex(parseHex(from).map((channel, index) => channel + (to255[index] - channel) * amount));
-}
-
-function luminance(hex: string): number {
-  const linear = parseHex(hex).map((channel) => {
-    const value = channel / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-export function contrast(foreground: string, background: string): number {
-  const [first, second] = [luminance(foreground), luminance(background)];
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-}
-
 // The template's lightness-contrast floor for all text, Lc 45: APCA's minimum for large, heavy
 // text, under its Lc 60 for content text. A label clears it and WCAG 2's ratio both, so on a fill
 // where near-black passes the ratio but not Lc 45 it takes black. A mid-tone fill that no label
 // clears both on takes the one with the higher ratio, under Lc 45.
 export const APCA_TEXT_MIN = 45;
 
-// SAPC-APCA 0.0.98G: the screen luminance, its soft clamp near black, then the exponents for each
-// polarity, the scale, the offset and the clip below which it reports no contrast at all.
-function apcaLuminance(hex: string): number {
-  const [red, green, blue] = parseHex(hex).map((channel) => (channel / 255) ** 2.4);
-  const y = 0.2126729 * red + 0.7151522 * green + 0.072175 * blue;
-  return y < 0.022 ? y + (0.022 - y) ** Math.SQRT2 : y;
-}
-
-// APCA's lightness contrast of text on a background, as an unsigned Lc from 0 to about 106.
-export function apcaContrast(text: string, background: string): number {
-  const [textY, backgroundY] = [apcaLuminance(text), apcaLuminance(background)];
-  const raw =
-    backgroundY > textY
-      ? (backgroundY ** 0.56 - textY ** 0.57) * 1.14
-      : (textY ** 0.62 - backgroundY ** 0.65) * 1.14;
-  return raw < 0.1 ? 0 : (raw - 0.027) * 100;
-}
-
 export function reads(color: string, ground: string): boolean {
   return contrast(color, ground) >= TEXT_TARGET && apcaContrast(color, ground) >= APCA_TEXT_MIN;
 }
 
-// The brand, mixed toward the app's own text until it reads as text on every ground it sits on: it
-// deepens on a light page and lightens on a dark one, whichever way the text lies.
-function deepen(brand: string, text: string, grounds: string[]): string {
-  for (let amount = 0; amount <= 1; amount += MIX_STEP) {
-    const candidate = mix(brand, text, amount);
-    if (grounds.every((ground) => reads(candidate, ground))) {
-      return candidate;
-    }
+// The brand, mixed toward the app's own text until it `fits` every ground it sits on: it deepens on
+// a light page and lightens on a dark one, whichever way the text lies.
+function deepen(
+  brand: string,
+  text: string,
+  grounds: string[],
+  fits: (color: string, ground: string) => boolean,
+): string {
+  return toward(brand, text, (color) => grounds.every((ground) => fits(color, ground)));
+}
+
+// A thin line or dot in the brand, deepened until it shows on the panel. On a light page it deepens
+// as a breakout's shades do, keeping its hue, so a yellow reads amber, not olive; on a dark page it
+// lightens toward the text.
+function lineColor(brand: string, grounds: Grounds): string {
+  if (grounds.mode !== "light") {
+    const shows = (color: string, ground: string) => contrast(color, ground) >= NON_TEXT_TARGET;
+    return deepen(brand, grounds.text, [grounds.surface], shows);
   }
-  return text;
+  return along(brand, deepening(brand, deepest(brand)), (tone) => {
+    return contrast(tone, grounds.surface) >= NON_TEXT_TARGET;
+  });
 }
 
 // A pale brand mixes into the surface further, then toward the text, until the tint shows.
@@ -165,13 +147,14 @@ function brandTokens(brand: string, grounds: Grounds): BrandTokens {
   const readable = [WHITE, NEAR_BLACK, BLACK].find((label) => reads(label, brand));
   const higherRatio = contrast(WHITE, brand) > contrast(BLACK, brand) ? WHITE : BLACK;
   const onBrand = readable ?? higherRatio;
-  const accentInk = deepen(brand, grounds.text, [grounds.bg, grounds.surface, accentSubtle]);
+  const accentInk = deepen(brand, grounds.text, [grounds.bg, grounds.surface, accentSubtle], reads);
   return {
     accent: brand,
     accentSubtle,
     accentHover: mix(grounds.surface, brand, HOVER_TINT),
     accentInk,
     focus: accentInk,
+    accentLine: lineColor(brand, grounds),
     onAccent: onBrand,
 
     primary: brand,
@@ -186,16 +169,34 @@ function metabaseBrandTokens(grounds: Grounds): BrandTokens {
   return grounds.mode === "light" ? METABASE_BRAND_TOKENS : brandTokens(METABASE_BRAND, grounds);
 }
 
-export function deriveTokens({ brand, charts, font }: Look, grounds: Grounds = METABASE_TOKENS) {
+// A pale brand's series takes the shade its line does in every mark, its bars and a breakout's
+// slot among them, so a category keeps one color from chart to chart. A requested color's shades
+// stay as they are: their own steps apart hold only from the color itself.
+function seriesOf(colors: readonly string[], brand: string, line: string): readonly string[] {
+  const shaded = colors.join() === breakoutShades(brand).join();
+  return shaded ? colors : colors.map((color) => (color === brand ? line : color));
+}
+
+export function deriveTokens(
+  { brand, charts, breakout, font }: Look,
+  grounds: Grounds = METABASE_TOKENS,
+) {
   const brandSet = brand === null ? metabaseBrandTokens(grounds) : brandTokens(brand, grounds);
   return {
     ...grounds,
     ...brandSet,
     // Secondary text on a selected row's tint: Metabase's own reads 4.2:1 there, under the floor.
-    textSecondarySelected: deepen(grounds.textSecondary, grounds.text, [brandSet.accentSubtle]),
+    textSecondarySelected: deepen(
+      grounds.textSecondary,
+      grounds.text,
+      [brandSet.accentSubtle],
+      reads,
+    ),
     fontSans: font,
     fontDisplay: font,
-    charts,
+    charts: brand === null ? charts : seriesOf(charts, brand, brandSet.accentLine),
+    breakout: brand === null ? breakout : seriesOf(breakout, brand, brandSet.accentLine),
+    hues: CATEGORY_SEEDS,
   };
 }
 

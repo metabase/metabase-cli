@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import {
+  SHADE_RATIO,
+  breakoutShades,
+  contrast,
+} from "../../packages/cli/skill-data/data-app/template/src/kit/color";
+import { BROWN, WHITE } from "../../packages/cli/skill-data/data-app/template/src/kit/palette";
+import {
   METABASE_TOKENS,
   TEXT_CONTRAST,
-  contrast,
   deriveTokens,
   fontFaceRules,
   reads,
@@ -50,6 +55,7 @@ describe("deriveTokens", () => {
       accentHover: "#F3F8FD",
       accentInk: "#386C99",
       focus: "#1871BF",
+      accentLine: "#4896DB",
       onAccent: "#1C1B1A",
       primary: "#3B75A7",
       onPrimary: "#FFFFFF",
@@ -68,6 +74,30 @@ describe("deriveTokens", () => {
         "#98D9D9",
         "#7172AD",
       ],
+      breakout: [
+        "#509EE3",
+        "#88BF4D",
+        "#A989C5",
+        "#EF8C8C",
+        "#F9D45C",
+        "#F2A86F",
+        "#98D9D9",
+        "#7172AD",
+      ],
+      hues: {
+        red: "#C2504A",
+        orange: "#D07A3A",
+        amber: "#B48B2C",
+        yellow: "#A39233",
+        green: "#5E9A55",
+        teal: "#3E9A93",
+        blue: "#4A7FBF",
+        purple: "#8466B5",
+        pink: "#C2608F",
+        brown: "#8A5A3B",
+        tan: "#A98C6B",
+        grey: "#8A8F98",
+      },
     });
   });
 
@@ -102,7 +132,7 @@ describe("deriveTokens", () => {
     }).toEqual({ textSecondarySelected: "#58626A", reads: true });
   });
 
-  it("fills a shape with a pale brand as it is, and deepens the text it takes until that reads", () => {
+  it("fills a shape with a pale brand as it is, and deepens its text and its series until they read", () => {
     const yellow = brandTokens("#FFCC00");
     const grounds = [yellow.bg, yellow.surface, yellow.accentSubtle];
     expect({
@@ -111,6 +141,7 @@ describe("deriveTokens", () => {
       mark: yellow.mark,
       firstSeries: yellow.charts[0],
       accentInk: yellow.accentInk,
+      accentLine: yellow.accentLine,
       inkReadsOnEveryGround: grounds.every(
         (ground) => contrast(yellow.accentInk, ground) >= TEXT_CONTRAST,
       ),
@@ -119,8 +150,9 @@ describe("deriveTokens", () => {
       accent: "#FFCC00",
       primary: "#FFCC00",
       mark: "#FFCC00",
-      firstSeries: "#FFCC00",
+      firstSeries: "#BC8A00",
       accentInk: "#6F6930",
+      accentLine: "#BC8A00",
       inkReadsOnEveryGround: true,
       labelReadsOnTheButton: true,
     });
@@ -137,6 +169,14 @@ describe("deriveTokens", () => {
       { accent: "#FFF59D", shows: true },
       { accent: "#FFFFFF", shows: true },
     ]);
+  });
+
+  it("deepens a pale yellow's line toward brown, past the olive of its vivid", () => {
+    expect(brandTokens("#FFEB99").accentLine).toBe("#AD8D57");
+  });
+
+  it("draws thin lines in the brand itself where it shows on the panel", () => {
+    expect(brandTokens("#1A6B54").accentLine).toBe("#1A6B54");
   });
 
   it("labels a dark brand's button, mark and accent in white", () => {
@@ -218,6 +258,23 @@ describe("deriveTokens", () => {
       inkReads: true,
       secondaryReadsOnTint: true,
     });
+  });
+});
+
+describe("breakoutShades", () => {
+  it("ends a yellow's path at a brown past the deepest shade, so no two shades meet on it", () => {
+    expect(contrast(BROWN, WHITE)).toBeGreaterThan(SHADE_RATIO.max);
+  });
+
+  it("deepens a yellow toward amber and brown, and Metabase's blue toward black", () => {
+    expect([breakoutShades("#FFCC00"), breakoutShades("#509EE3")]).toEqual([
+      ["#FFCC00", "#D19F00", "#A97700", "#875600"],
+      ["#509EE3", "#2B79BE", "#98C6EE", "#09579C"],
+    ]);
+  });
+
+  it("deepens a pale yellow toward brown, past the olive of its vivid", () => {
+    expect(breakoutShades("#FFEB99")).toEqual(["#FFEB99", "#D3B976", "#AD8D57", "#8E6A3F"]);
   });
 });
 

@@ -63,6 +63,34 @@
   font-weight: 700;
 }
 
+.retry {
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font: inherit;
+  font-weight: 400;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.retry:hover {
+  background: var(--app-surface-hover);
+}
+
+.pageNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-control);
+  background: var(--app-surface-subtle);
+}
+
 .questionError {
   display: flex;
   flex-direction: column;
@@ -70,4 +98,17 @@
   height: 100%;
   padding: 24px;
   text-align: center;
+}
+
+/* Metabase's charts stack their layers in the hundreds: kept in here, under a sticky head. */
+.chartFrame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  isolation: isolate;
+}
+
+/* Out of the frame's height, which comes from the page alone; still holding its column's width. */
+.chartLayer {
+  height: 0;
 }

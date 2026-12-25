@@ -213,7 +213,6 @@ const rows = data?.rows ?? []; // row.CREATED_AT, row.revenue, typed from jsType
 - Rows are objects keyed by column `name`. Never index them by position or cast them, and guard `null` values.
 - `data` is `null` until the first answer, and stays `null` while the query is held back with `enabled: false` — show the before-a-choice state then. Otherwise `isLoading` is true while a run is in flight (it stays false while held back), and `data.rows.length === 0` is empty.
 - `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. A failed region shows `LoadError` (`src/components/app`), with "Try again" from the hook's `refetch`; the server's message stays in the diagnostics feed.
-
 - Call each hook once, in the highest component that needs the data, and pass the result down. Never call a hook in a loop or a condition.
 
 ## Charts: `useMetabaseQueryObject`
@@ -221,22 +220,37 @@ const rows = data?.rows ?? []; // row.CREATED_AT, row.revenue, typed from jsType
 A chart, KPI or table Metabase can draw renders as an SDK question:
 
 ```tsx
-import { StaticQuestion, type MetabaseCard } from "@metabase/embedding-sdk-react";
-import { useMetabaseQueryObject } from "@metabase/embedding-sdk-react/data-app";
-import { useMemo } from "react";
+import type { MetabaseCard } from "@metabase/embedding-sdk-react";
+import {
+  useMetabaseQueryObject,
+  type MetabaseQueryObject,
+} from "@metabase/embedding-sdk-react/data-app";
 
-const { query, isLoading, error } = useMetabaseQueryObject(revenueByMonth);
-const card = useMemo(() => ({ query, visualization: "line" }) satisfies MetabaseCard, [query]);
+import { Chart } from "../components/app";
+import { chartSettings } from "../kit/charts";
 
-// PanelError and Spinner are the app's own components
-if (error) return <PanelError error={error} />;
-if (isLoading || !query) return <Spinner />;
-return <StaticQuestion card={card} height={360} />;
+function revenueCard(query: MetabaseQueryObject): MetabaseCard {
+  return {
+    query,
+    visualization: "line",
+    visualizationSettings: chartSettings({
+      measure: "revenue",
+      dimensions: ["CREATED_AT"],
+      xTitle: "",
+      yTitle: "Net revenue",
+      dates: true,
+      line: true,
+      currency: "USD",
+    }),
+  };
+}
+
+<Chart result={useMetabaseQueryObject(revenueByMonth)} spec={revenueCard} size="trend" />;
 ```
 
 - Always pass `visualization`: without one Metabase picks a default, often a table. Which chart, its settings and its size: `data-app-ui`.
-- Build `card` with `useMemo` keyed on `query`: a new object re-runs the question.
-- Render `error` wherever this hook is used: reading only `query` makes a failed question look like endless loading.
+- A new card re-runs the question: declare `spec` outside the component, or in `useCallback` when it reads state. A chart drawn without `Chart`, such as an `InteractiveQuestion`, builds `card` with `useMemo` keyed on `query` inside a `ChartFrame` (`src/kit/ui.tsx`), which takes a `height` and a child `(width, height) => …`. When a click picks which question or chart shows, pass `shows` too (`data-app-ui`, _Layout_).
+- Render `error` wherever this hook is used: reading only `query` makes a failed question look like endless loading. `Chart` does.
 
 ## Runtime clauses
 
