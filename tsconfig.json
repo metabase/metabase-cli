@@ -24,6 +24,7 @@
     "paths": {
       "@metabase/client": ["./packages/client/src/index"],
       "@metabase/client/*": ["./packages/client/src/*"],
+      "@metabase/data-app": ["./packages/data-app/src/index"],
       "@metabase/data-app/*": ["./packages/data-app/src/*"]
     }
   },

@@ -69,10 +69,10 @@ Allowed import direction — the package boundary first, then within each packag
 - The client's dependency budget is `zod` + `node:` builtins. Root devDependencies hoist, so the resolver will not reject a third dependency — a production client file importing anything else is FAIL even though it type-checks.
 - `domain/*` imports only `zod`, sibling `domain/*` files and — for a reader that selects a wire schema by generation (`<resource><Endpoint>Schema(features)`) — `import type { Features } from "../version/features"`. A value import from `version/`, or anything else from elsewhere in either package, is FAIL.
 - `resources/*` is imported by `client.ts` and by sibling `resources/*` files, and by nothing else. A `domain/`, `http/`, `auth/` or `version/` file importing a resource is FAIL — the direction runs one way, and the permitted importers are an allowlist, so a directory added later is not exempt for having arrived after the rule.
-- `commands/*` may import `core/*`, `output/*`, `runtime/*`, and any `@metabase/client/*` or `@metabase/data-app/*` path.
-- `core/*` may import `runtime/*`, `@metabase/client/*` and `@metabase/data-app/*`. Never `commands/`, never `output/`.
+- `commands/*` may import `core/*`, `output/*`, `runtime/*`, and any `@metabase/client/*` or `@metabase/data-app` path.
+- `core/*` may import `runtime/*`, `@metabase/client/*` and `@metabase/data-app`. Never `commands/`, never `output/`.
 - `output/*` may import `runtime/*`, `core/*` except `core/auth/`, and `@metabase/client/*` **except `@metabase/client/http/`** — presentation consumes the error taxonomy from `@metabase/client/errors`, not the HTTP boundary. Never `commands/`.
-- `runtime/*` may import `@metabase/client/*` (typed errors are the project's pattern: `runtime/body.ts` uses `parseJson` and `ConfigError`) and `@metabase/data-app/*`. It must not import from `commands/`, `core/`, or `output/`.
+- `runtime/*` may import `@metabase/client/*` (typed errors are the project's pattern: `runtime/body.ts` uses `parseJson` and `ConfigError`) and `@metabase/data-app`. It must not import from `commands/`, `core/`, or `output/`.
 
 ## Domain-file contract
 
@@ -141,8 +141,8 @@ CLAUDE.md declares these as a **separate policy per package**, applied to produc
 
 | Pattern                                                                      | Permitted only in                           |
 | ---------------------------------------------------------------------------- | ------------------------------------------- |
-| `fs`, `fs/promises`, `node:fs`, `node:fs/promises`                           | `entities.ts`                               |
-| `JSON.parse(`                                                                | nowhere                                     |
+| `fs`, `fs/promises`, `node:fs`, `node:fs/promises`                           | `entities.ts`, `node.ts`                    |
+| `JSON.parse(`                                                                | `json.ts`                                   |
 | `child_process`, `node:child_process`                                        | nowhere — the caller runs a command         |
 | `process.exit(`, `process.stdout.write`, `process.stderr.write`              | nowhere                                     |
 | bare `fetch(`, `globalThis.fetch`, `new URL(`                                | nowhere — a request goes through the client |

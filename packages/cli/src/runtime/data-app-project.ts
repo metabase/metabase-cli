@@ -1,6 +1,6 @@
-import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import type { Stats } from "node:fs";
-import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { dirname, extname, join, sep } from "node:path";
 
 import { z, type ZodType } from "zod";
 
@@ -13,34 +13,13 @@ import {
 } from "@metabase/client/domain/data-app";
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
+import { dataAppPaths } from "@metabase/data-app";
 import { type ParsedEntityFile, parseEntity, readEntities } from "@metabase/data-app/entities";
 import { parseYaml, parseYamlResult } from "@metabase/data-app/yaml";
 
 import { CodedConfigError } from "./coded-config-error";
 import { CURRENT_DIR } from "./entity-files";
 import { ProcessNotFoundError, runProcess } from "./process";
-
-const PackageManifest = z.object({}).loose();
-
-// npm drops a `.gitignore` from a published package, so the template ships it under another name.
-const SHIPPED_GITIGNORE = "gitignore";
-
-// The dev preview reads its URL and API key from this file at the repository root.
-const LOCAL_ENV_FILE = ".env.local";
-
-export async function ignoreLocalEnv(gitignorePath: string): Promise<void> {
-  const text = await readFile(gitignorePath, "utf8").catch((error: unknown) => {
-    if (isFileNotFoundError(error)) {
-      return "";
-    }
-    throw error;
-  });
-  if (text.split("\n").some((line) => line.trim() === LOCAL_ENV_FILE)) {
-    return;
-  }
-  const separator = text === "" || text.endsWith("\n") ? "" : "\n";
-  await writeFile(gitignorePath, `${text}${separator}${LOCAL_ENV_FILE}\n`, "utf8");
-}
 
 export async function writeProjectFile(path: string, text: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
@@ -58,75 +37,7 @@ async function statOrNull(path: string): Promise<Stats | null> {
   }
 }
 
-async function isMissingOrEmpty(dir: string): Promise<boolean> {
-  const entry = await statOrNull(dir);
-  if (entry === null) {
-    return true;
-  }
-  if (!entry.isDirectory()) {
-    throw new ConfigError(`${dir} is not a directory — scaffold into a new or empty directory`);
-  }
-  return (await readdir(dir)).length === 0;
-}
-
-// npm package names are lowercase and URL-safe, and start with neither a dot nor an underscore.
-function packageNameFor(dir: string): string {
-  const dashed = basename(resolve(dir))
-    .toLowerCase()
-    .replace(/[^a-z0-9._~-]+/g, "-");
-  const name = dashed.replace(/^[-._]+/, "").replace(/-+$/, "");
-  if (name === "") {
-    throw new ConfigError(
-      `cannot name the package after ${dir} — scaffold into a directory whose name has a letter or a digit`,
-    );
-  }
-  return name;
-}
-
-async function renamePackage(dir: string, name: string): Promise<void> {
-  const path = join(dir, "package.json");
-  const manifest = parseJson(await readFile(path, "utf8"), PackageManifest);
-  await writeFile(path, `${JSON.stringify({ ...manifest, name }, null, 2)}\n`, "utf8");
-}
-
-interface ScaffoldInput {
-  dir: string;
-  templateDir: string;
-}
-
-/** Copies the app template into `dir`, which must be missing or empty, and names its package after `dir`. */
-export async function scaffoldDataAppProject({ dir, templateDir }: ScaffoldInput): Promise<void> {
-  const packageName = packageNameFor(dir);
-  if (!(await isMissingOrEmpty(dir))) {
-    throw new ConfigError(`${dir} is not empty — scaffold into a new or empty directory`);
-  }
-  await cp(templateDir, dir, { recursive: true });
-  await rename(join(dir, SHIPPED_GITIGNORE), join(dir, ".gitignore"));
-  await renamePackage(dir, packageName);
-}
-
-const DATA_APPS_DIR = "data_apps";
-const DATA_APP_COLLECTIONS_DIR = "collections/data_apps";
-const DATA_APP_CONTRACT_VERSION = 1;
-const DATA_APP_BUNDLE_PATH = "dist/index.js";
 const DATA_APP_MANIFEST_FILE = "data_app.yaml";
-
-// As Metabase slugs a collection's name for its stored slug and its serialized file name.
-function slugifyName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9_]/g, "_");
-}
-
-function collectionName(slug: string): string {
-  return `Data App: ${slug}`;
-}
-
-export function dataAppDir(slug: string): string {
-  return join(DATA_APPS_DIR, slug);
-}
-
-function dataAppCollectionDir(slug: string): string {
-  return join(DATA_APP_COLLECTIONS_DIR, slugifyName(collectionName(slug)));
-}
 
 /** What an app runs of each model, as a message names it. */
 export const DATA_APP_CONTENT = { Card: "questions", Action: "actions" } as const;
@@ -145,7 +56,7 @@ const SerializedCollection = z.object({ entity_id: z.string() }).loose();
 const CollectionContent = z.object({ collection_id: z.string().nullable().optional() }).loose();
 
 async function readDataAppCollection(root: string, slug: string): Promise<string> {
-  const path = join(root, dataAppDir(slug), DATA_APP_MANIFEST_FILE);
+  const path = join(root, dataAppPaths(slug).manifest);
   const text = await readFile(path, "utf8").catch((error: unknown) => {
     if (isFileNotFoundError(error)) {
       throw new ConfigError(`path not found: ${path}`);
@@ -198,7 +109,7 @@ export async function readDataAppEntities<T>(
   schema: ZodType<T>,
 ): Promise<ParsedEntityFile<T>[]> {
   const collection = await readDataAppCollection(root, slug);
-  const dir = join(root, DATA_APP_COLLECTIONS_DIR);
+  const dir = dirname(join(root, dataAppPaths(slug).collectionDir));
   if ((await statOrNull(dir)) === null) {
     return [];
   }
@@ -213,49 +124,6 @@ export async function readDataAppEntities<T>(
     }
   }
   return entities;
-}
-
-interface DataAppManifestInput {
-  slug: string;
-  entityId: string;
-  collectionEntityId: string;
-}
-
-/** Writes the app's `data_app.yaml` and its collection's YAML file, as an export of the app writes them. */
-export async function writeDataAppManifest({
-  slug,
-  entityId,
-  collectionEntityId,
-}: DataAppManifestInput): Promise<void> {
-  const name = collectionName(slug);
-  await writeProjectFile(
-    join(dataAppDir(slug), DATA_APP_MANIFEST_FILE),
-    [
-      "allowed_actions: []",
-      "allowed_hosts: []",
-      `collection: ${collectionEntityId}`,
-      `entity_id: ${entityId}`,
-      `name: ${slug}`,
-      `path: ${DATA_APP_BUNDLE_PATH}`,
-      `slug: ${slug}`,
-      `version: ${DATA_APP_CONTRACT_VERSION}`,
-      "serdes/meta:",
-      "- model: DataApp",
-      "",
-    ].join("\n"),
-  );
-  await writeProjectFile(
-    `${dataAppCollectionDir(slug)}.yaml`,
-    [
-      `name: '${name}'`,
-      `entity_id: ${collectionEntityId}`,
-      `slug: ${slugifyName(name)}`,
-      "namespace: data-apps",
-      "serdes/meta:",
-      "- model: Collection",
-      "",
-    ].join("\n"),
-  );
 }
 
 // A server that generates from an app's TypeScript writes the files of its questions and actions
@@ -279,7 +147,7 @@ export async function writeDataAppCollectionFiles(
   model: DataAppContentModel,
   files: DataAppGeneratedFiles,
 ): Promise<string> {
-  const dir = dataAppCollectionDir(slug);
+  const dir = join(CURRENT_DIR, dataAppPaths(slug).collectionDir);
   const existing = await readdir(dir).catch((error: unknown) => {
     if (isFileNotFoundError(error)) {
       return [];
@@ -308,7 +176,7 @@ const DataAppQueryExports = z.record(z.string(), z.object({ entityId: z.string()
 const DataAppActionExports = z.record(z.string(), DataAppActionExport);
 
 async function loadDefinitions<T>(slug: string, file: string, schema: z.ZodType<T>): Promise<T> {
-  const dir = dataAppDir(slug);
+  const dir = join(CURRENT_DIR, dataAppPaths(slug).dir);
   const result = await runProcess("node", ["--input-type=module", "-e", definitionsLoader(file)], {
     cwd: dir,
   }).catch((error: unknown) => {

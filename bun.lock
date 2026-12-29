@@ -66,6 +66,9 @@
         "@metabase/client": ">=0.19.0 <1.0.0",
         "zod": "^4.0.0",
       },
+      "optionalPeers": [
+        "@metabase/client",
+      ],
     },
     "packages/env": {
       "name": "@metabase/env",

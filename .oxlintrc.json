@@ -22,5 +22,35 @@
     "curly": ["error", "all"],
     "unicorn/switch-case-braces": ["error", "always"],
     "no-underscore-dangle": ["error", { "allow": ["_zod"] }]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["packages/data-app/src/index.ts", "packages/data-app/src/json.ts"],
+      "rules": {
+        "unicorn/prefer-node-protocol": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": ["got", "axios", "node-fetch", "undici"],
+            "patterns": [
+              {
+                "group": ["node:*", "node:*/**"],
+                "message": "The main entry of @metabase/data-app runs without a node: module."
+              },
+              {
+                "group": ["@metabase/client", "@metabase/client/**"],
+                "allowTypeImports": true,
+                "message": "The main entry of @metabase/data-app loads without @metabase/client."
+              },
+              {
+                "group": ["./*", "!./json"],
+                "allowTypeImports": true,
+                "message": "The other modules of @metabase/data-app load node: modules or @metabase/client."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }
