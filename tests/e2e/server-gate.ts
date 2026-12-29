@@ -107,12 +107,16 @@ export function requireServerWithout(
   return reason;
 }
 
+export function runsRelease(): boolean {
+  return readBootstrapSync().server.version.kind === "release";
+}
+
 const DEVELOPMENT_BUILD_REASON = "this server is a development build, which names no release";
 
 // Gate for a lane pinning what the CLI derives from the server's release number, which only a
 // release has.
 export function requireRelease(lane: string): string | null {
-  if (readBootstrapSync().server.version.kind === "release") {
+  if (runsRelease()) {
     return null;
   }
   recordGateSkip(lane, DEVELOPMENT_BUILD_REASON);
