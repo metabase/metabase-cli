@@ -5,7 +5,8 @@ import { parseJson } from "./json";
 
 const DATA_APPS_DIR = "data_apps";
 const DATA_APP_COLLECTIONS_DIR = "collections/data_apps";
-const DATA_APP_MANIFEST_FILE = "data_app.yaml";
+/** The name of an app's manifest, in the app's folder. */
+export const DATA_APP_MANIFEST_FILE = "data_app.yaml";
 const DATA_APP_BUNDLE_PATH = "dist/index.js";
 const DATA_APP_CONTRACT_VERSION = 1;
 

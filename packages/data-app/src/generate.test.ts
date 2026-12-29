@@ -4,12 +4,8 @@ import type { TokenFeatures } from "@metabase/client/domain/session-properties";
 import { ConfigError } from "@metabase/client/errors";
 import { createServerProfile } from "@metabase/client/version/profile";
 
-import {
-  entityExports,
-  generatesFromExports,
-  tableQuery,
-  tableQueryTableId,
-} from "./data-app-definitions";
+import { entityExports, generatesFromExports } from "./generate";
+import { tableQuery, tableQueryTableId } from "./table-query";
 
 function eeServerAt(major: number, tokenFeatures: TokenFeatures) {
   return createServerProfile({

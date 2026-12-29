@@ -1,21 +1,18 @@
-import type { DataAppActionDefinition } from "@metabase/client/domain/data-app";
-
 import {
-  entityExports,
+  actionFilesInput,
   generatesFromExports,
   SerializedImplicitAction,
-  tableQuery,
-  tableQueryTableId,
-} from "../../core/data-app-definitions";
+} from "@metabase/data-app/generate";
+import { loadActionExports, readDataAppEntities } from "@metabase/data-app/node";
+
 import { featureMention } from "../../runtime/command-help";
-import { loadDataAppActionExports, readDataAppEntities } from "../../runtime/data-app-project";
 import { CURRENT_DIR } from "../../runtime/entity-files";
 import { interruptSignal } from "../../runtime/interrupt";
+import { runProcess } from "../../runtime/process";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import {
   GeneratedFileResult,
-  resolveForFile,
   writeGeneratedCollectionFiles,
   writeGeneratedFile,
 } from "./generated-file";
@@ -39,7 +36,12 @@ export default defineMetabaseCommand({
     const slug = parseSlug(args.slug);
     const client = await getClient();
     if (generatesFromExports(await client.verifiedServer({ signal: interruptSignal }))) {
-      const input = await loadDataAppActionExports(slug);
+      const input = await loadActionExports({
+        root: CURRENT_DIR,
+        slug,
+        run: runProcess,
+        signal: interruptSignal,
+      });
       const files = await client.dataApp.generateActions(input, { signal: interruptSignal });
       await writeGeneratedCollectionFiles({ slug, model: "Action", files }, ctx);
       return;
@@ -50,22 +52,8 @@ export default defineMetabaseCommand({
       "Action",
       SerializedImplicitAction,
     );
-    const exports = entityExports(implicitActions);
-    const actions: DataAppActionDefinition[] = [];
-    for (const { exportName, file, entity } of exports) {
-      const [{ kind, table_id }] = entity.implicit;
-      const query = await resolveForFile(file, () =>
-        client.dataset.instanceQuery(tableQuery(table_id), { signal: interruptSignal }),
-      );
-      actions.push({
-        name: exportName,
-        entity_id: entity.entity_id,
-        kind,
-        table_id: tableQueryTableId(query),
-        visualization_settings: entity.visualization_settings ?? undefined,
-      });
-    }
-    const file = await client.dataApp.generateActions({ actions }, { signal: interruptSignal });
+    const input = await actionFilesInput(client, implicitActions, { signal: interruptSignal });
+    const file = await client.dataApp.generateActions(input, { signal: interruptSignal });
     await writeGeneratedFile(slug, file, ctx);
   },
 });

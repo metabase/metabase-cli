@@ -2,8 +2,10 @@ import { join } from "node:path";
 
 import { DataAppGeneratedFiles } from "@metabase/client/domain/data-app";
 import { dataAppPaths } from "@metabase/data-app";
+import { writeSchemaFiles } from "@metabase/data-app/node";
+
 import { writeText } from "../../output/render";
-import { writeProjectFile } from "../../runtime/data-app-project";
+import { CURRENT_DIR } from "../../runtime/entity-files";
 import { connectionFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import { parseSlug, slugArg } from "./slug";
@@ -24,9 +26,7 @@ export default defineMetabaseCommand({
     const slug = parseSlug(args.slug);
     const client = await getClient();
     const files = await client.dataApp.generateSchema();
-    for (const file of files) {
-      await writeProjectFile(join(dataAppPaths(slug).dir, file.path), file.contents);
-    }
+    await writeSchemaFiles(CURRENT_DIR, slug, files);
     writeText(`Wrote ${files.map((file) => join(dataAppPaths(slug).dir, file.path)).join(", ")}.`);
   },
 });

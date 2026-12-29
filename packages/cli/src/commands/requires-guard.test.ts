@@ -9,6 +9,7 @@ import { isMethodKey, type MethodKey } from "@metabase/client/version/requiremen
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI_SRC = resolve(HERE, "..");
+const DATA_APP_SRC = resolve(CLI_SRC, "../../data-app/src");
 
 const COMMAND_DEFINER = "defineMetabaseCommand";
 const REQUIRES_FIELD = "requires";
@@ -18,7 +19,10 @@ const SERVER_READ = "verifiedServer";
 
 // Helpers a command hands its client to. The methods they call count as the command's, so a
 // command declares what reaches the wire on its behalf rather than what its own body spells out.
+// Each file is named from `CLI_SRC`, also one of the data app package.
 const CLIENT_HELPERS: Readonly<Record<string, string>> = {
+  queryFilesInput: "../../data-app/src/generate.ts",
+  actionFilesInput: "../../data-app/src/generate.ts",
   clientPort: "commands/ci/unit-stage.ts",
   lintPort: "commands/ci/lint-stage.ts",
   preflightDashcardCardReferences: "commands/dashboard/preflight.ts",
@@ -40,8 +44,8 @@ function parseSource(file: string): ParsedFile {
   return { file, source: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true) };
 }
 
-function sourceFiles(): ParsedFile[] {
-  return readdirSync(CLI_SRC, { recursive: true, withFileTypes: true })
+function sourceFiles(root: string): ParsedFile[] {
+  return readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
     .filter((entry) => !entry.name.endsWith(".test.ts"))
     .map((entry) => relative(CLI_SRC, resolve(entry.parentPath, entry.name)).split(sep).join("/"))
@@ -49,7 +53,9 @@ function sourceFiles(): ParsedFile[] {
     .map(parseSource);
 }
 
-const FILES = sourceFiles();
+const FILES = [CLI_SRC, DATA_APP_SRC].flatMap(sourceFiles);
+
+const HELPER_FILES = [...new Set(Object.values(CLIENT_HELPERS))];
 
 function descendantsOf(node: ts.Node): ts.Node[] {
   const found: ts.Node[] = [];
@@ -89,7 +95,7 @@ function commandFiles(): CommandFile[] {
 function parsedFile(file: string): ParsedFile {
   const parsed = FILES.find((candidate) => candidate.file === file);
   if (parsed === undefined) {
-    throw new Error(`${file}: not a CLI source file`);
+    throw new Error(`${file}: not a source file of the CLI or the data app package`);
   }
   return parsed;
 }
@@ -340,14 +346,15 @@ describe("every command declares exactly the client methods it reaches", () => {
   });
 
   it("names every non-command file that reaches a client method", () => {
-    expect(clientReachingHelpers()).toEqual(Object.values(CLIENT_HELPERS).toSorted());
+    expect(clientReachingHelpers().toSorted()).toEqual(HELPER_FILES.toSorted());
   });
 
   it("names only helpers that still exist and still call a client method", () => {
     const reached = Object.fromEntries(
-      Object.values(CLIENT_HELPERS).map((file) => [file, methodsCalledIn(parsedFile(file))]),
+      HELPER_FILES.map((file) => [file, methodsCalledIn(parsedFile(file))]),
     );
     expect(reached).toEqual({
+      "../../data-app/src/generate.ts": ["dataset.instanceQuery", "dataset.instanceQuery"],
       "commands/ci/lint-stage.ts": ["lint.report"],
       "commands/ci/unit-stage.ts": [
         "transform.get",
@@ -366,7 +373,7 @@ describe("every command declares exactly the client methods it reaches", () => {
   });
 
   it("uses a client value only as the receiver of a `ns.method(` call or a `verifiedServer(` read, or as an argument to a client helper", () => {
-    const helpers = Object.values(CLIENT_HELPERS).map(parsedFile);
+    const helpers = HELPER_FILES.map(parsedFile);
     expect([...commands, ...helpers].flatMap(clientMisusesIn)).toEqual([]);
   });
 });

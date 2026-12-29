@@ -37,7 +37,7 @@ This file is rules only. Architecture and rationale live in `docs/architecture.m
 | `tests/e2e`         | Built-binary tier against a live Metabase                                                                                                                              |
 
 - Nothing in `packages/client` may import from `packages/cli`, touch `process`, or mutate process-global state. Its dependency budget is `zod` (peer) + `node:` builtins.
-- Nothing in `packages/data-app` may import from `packages/cli`. Its dependency budget is `yaml`, `zod` (peer), `@metabase/client` (optional peer) + `node:` builtins. Its build leaves `@metabase/client` external, and the CLI's build inlines both packages. Its main entry, `src/index.ts`, imports no `node:` module and nothing but types from `@metabase/client`; disk code is in `src/node.ts`, which takes the repository root, and `src/entities.ts`, which takes paths.
+- Nothing in `packages/data-app` may import from `packages/cli`. Its dependency budget is `yaml`, `zod` (peer), `@metabase/client` (optional peer) + `node:` builtins. Its build leaves `@metabase/client` external, and the CLI's build inlines both packages. Its main entry, `src/index.ts`, imports no `node:` module and nothing but types from `@metabase/client`; disk code is in `src/node.ts`, which takes the repository root, and `src/entities.ts`, which takes paths. `src/generate.ts` may import the client but no `node:` module. The package starts no process: the caller passes the function that runs a command.
 - Within `packages/client`, only `client.ts` and `resources/` may import from `resources/`. The CLI may `import type` from the resource subpaths the `exports` map publishes.
 - `JSON.parse` only in `json.ts`. `fetch` only in `http/` (plus `packages/cli/src/core/npm-registry.ts`, which is not a Metabase endpoint). `new URL(` only in `url.ts` and `http/`. Within `packages/client`, a `setTimeout` wait loop only in `poll.ts` and `http/retry.ts`; in `packages/cli`, a hand-rolled one nowhere — wait on `node:timers/promises`.
 - `process.exit` only in the CLI entry; `process.stdout.write` only in `output/`; `child_process` only in `runtime/process.ts`. `src/output/` must not import the HTTP layer — reach for `@metabase/client/errors`.
@@ -100,6 +100,10 @@ E2E invariants — the full contract is in `.claude/skills/add-e2e-test`:
 - State does not persist between tests — each opens on the restored snapshot. Capturing a snapshot is the bootstrap's alone.
 - A gated suite passes a `lane` label to `requireServer(lane, {...})` / `requireOAuthServer(lane)`, or `requireServerWithout(lane, {...})` for a lane pinning how a server lacking a feature answers, so a skipped lane is reported rather than counted as passing.
 - Never read or print the EE license token (`MB_PREMIUM_EMBEDDING_TOKEN`). To check whether a token-gated lane runs, test the env var for `undefined` — never its value.
+
+## Releases
+
+- A merge to `main` publishes a package only when the `version` in its `package.json` is not on npm yet, so a change that a package's users must get raises that `version`. A build that inlines another package ships its own copy of it: a change in `packages/client` or `packages/data-app` reaches `mb` users only with a higher version of `packages/cli`, and one in `packages/client` reaches `mb-env` users only with a higher version of `packages/env`.
 
 ## Gate
 

@@ -13,6 +13,7 @@ import {
   REQUEST_TIMEOUT_STATUS,
 } from "@metabase/client/http/errors";
 import { CapabilityError, type RequirementReason } from "@metabase/client/version/capability-error";
+import { DefinitionsLoadError, NodeNotFoundError } from "@metabase/data-app/errors";
 
 import { CodedConfigError, type ErrorCode } from "../runtime/coded-config-error";
 import { NpmRegistryError } from "./npm-registry";
@@ -74,6 +75,12 @@ export function errorCodeFor(error: MetabaseError): ErrorCode {
 function configCode(error: MetabaseError): ErrorCode {
   if (error instanceof CodedConfigError) {
     return error.code;
+  }
+  if (error instanceof NodeNotFoundError) {
+    return "environment.missing-tool";
+  }
+  if (error instanceof DefinitionsLoadError) {
+    return "environment.tool-failed";
   }
   return error instanceof PermissionError ? "auth.forbidden" : "usage.invalid-value";
 }

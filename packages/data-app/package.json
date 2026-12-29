@@ -16,6 +16,8 @@
   "exports": {
     ".": "./dist/index.js",
     "./entities": "./dist/entities.js",
+    "./errors": "./dist/errors.js",
+    "./generate": "./dist/generate.js",
     "./node": "./dist/node.js",
     "./yaml": "./dist/yaml.js"
   },
