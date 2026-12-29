@@ -28,10 +28,11 @@ const libraryUnpublishResultView: ResourceView<LibraryUnpublishResultJson> = {
 export default defineMetabaseCommand({
   meta: {
     name: "unpublish",
-    description: "Unpublish tables (and their downstream dependents) from the Library",
+    description:
+      "Unpublish tables (and the tables that take display values from them) from the Library",
   },
   details:
-    'Clears the Library collection for each selected table and recursively for every downstream table that depends on it. Select with --table-ids, --db-ids, or --schemas (each schema id is "<db-id>:<schema>", e.g. 1:public); the filters are combined.',
+    'Clears the Library collection for each selected table and recursively for every table whose foreign keys take display values from it. Select with --table-ids, --db-ids, or --schemas (each schema id is "<db-id>:<schema>", e.g. 1:public); the filters are combined. Needs an admin or a data analyst with write and query permission on every table it changes; without that the server answers 403 and changes nothing.',
   docs: "The selection is every table that any filter names.",
   requires: ["library.unpublishTables"],
   args: {

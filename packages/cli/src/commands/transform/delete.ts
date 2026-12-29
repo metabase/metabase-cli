@@ -5,6 +5,8 @@ import { defineMetabaseCommand } from "../runtime";
 
 export default defineMetabaseCommand({
   meta: { name: "delete", description: "Delete a transform by id" },
+  details:
+    "To fix a failing transform, use `mb transform update <id>` instead: it keeps the transform's id and `entity_id`, which deleting and creating it again doesn't. This command keeps the output table. To drop the table, run `mb transform delete-table <id>` first.",
   requires: ["transform.delete"],
   args: {
     ...outputFlags,

@@ -28,7 +28,12 @@ const AT_PAST_HOST =
 // the rest of the password, and an `@`, in the path, query or fragment. No display can drop such a
 // userinfo, so the URL is refused rather than guessed at.
 export function atPastHostRefusal(url: string): string | null {
-  const authorityStart = url.indexOf("//") + 2;
+  const schemeEnd = url.indexOf("//");
+  // A URL with no `//` has no authority, and the client refuses its scheme.
+  if (schemeEnd === -1) {
+    return null;
+  }
+  const authorityStart = schemeEnd + 2;
   const authorityLength = url.slice(authorityStart).search(AUTHORITY_END);
   const authorityEnd = authorityLength === -1 ? url.length : authorityStart + authorityLength;
   return url.lastIndexOf("@") > authorityEnd ? AT_PAST_HOST : null;

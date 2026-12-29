@@ -6,13 +6,16 @@ import { type QuerySource, resolveQuerySource } from "./query-source";
 type SourceArgs = Partial<Parameters<typeof resolveQuerySource>[0]>;
 
 function resolve(overrides: SourceArgs): QuerySource {
-  return resolveQuerySource({
-    body: undefined,
-    file: undefined,
-    sql: undefined,
-    "db-id": undefined,
-    ...overrides,
-  });
+  return resolveQuerySource(
+    {
+      body: undefined,
+      file: undefined,
+      sql: undefined,
+      "db-id": undefined,
+      ...overrides,
+    },
+    false,
+  );
 }
 
 function refusal(overrides: SourceArgs): Refusal {
@@ -41,6 +44,7 @@ describe("resolveQuerySource", () => {
         file: "q.json",
         missingInputMessage:
           "input required: pass a JSON body with --body, --file or stdin, or SQL with --db-id and --sql, --file or stdin",
+        stdinHoldsApiKey: false,
       },
     });
   });
@@ -57,6 +61,7 @@ describe("resolveQuerySource", () => {
       kind: "sql",
       databaseId: 3,
       input: { kind: "inline", text: "select 1" },
+      stdinHoldsApiKey: false,
     });
   });
 
@@ -65,6 +70,7 @@ describe("resolveQuerySource", () => {
       kind: "sql",
       databaseId: 3,
       input: { kind: "file", path: "report.sql" },
+      stdinHoldsApiKey: false,
     });
   });
 
@@ -73,6 +79,7 @@ describe("resolveQuerySource", () => {
       kind: "sql",
       databaseId: 3,
       input: { kind: "stdin" },
+      stdinHoldsApiKey: false,
     });
   });
 
@@ -81,6 +88,7 @@ describe("resolveQuerySource", () => {
       kind: "sql",
       databaseId: 3,
       input: { kind: "file", path: "-" },
+      stdinHoldsApiKey: false,
     });
   });
 
@@ -89,6 +97,7 @@ describe("resolveQuerySource", () => {
       kind: "sql",
       databaseId: 3,
       input: { kind: "stdin" },
+      stdinHoldsApiKey: false,
     });
   });
 

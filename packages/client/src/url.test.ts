@@ -108,6 +108,33 @@ describe("normalizeUrl edge cases", () => {
   ])("rejects %j with the http-required message", (input) => {
     expect(() => normalizeUrl(input)).toThrow("URL must start with http:// or https://");
   });
+
+  it.each([
+    "http://exa mple.com",
+    "http://[::1",
+    "https://m.example.com:99999",
+    "http://user:pw@",
+    "https://ada:fake-pw-0123@exa mple.com/?token=fake-token-0123#fake-frag-0123",
+  ])("refuses %j, whose host or port does not parse, quoting none of it", (input) => {
+    const error = (() => {
+      try {
+        return normalizeUrl(input);
+      } catch (caught: unknown) {
+        return caught;
+      }
+    })();
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("URL must have a valid host and port");
+  });
+
+  it("accepts a host holding a non-ASCII letter however many times it is called", () => {
+    const url = "https://é.example.com";
+    const calls = 20_000;
+
+    const results = Array.from({ length: calls }, () => normalizeUrl(url));
+
+    expect(results).toEqual(Array.from({ length: calls }, () => url));
+  });
 });
 
 describe("displayUrl edge cases", () => {

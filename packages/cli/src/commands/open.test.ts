@@ -297,11 +297,14 @@ describe("open command: a URL that carries a user and a password", () => {
   });
 
   // A password holding an unencoded `/`, `?` or `#` ends the host early, so the URL parser reads
-  // the user as the host and the password's start as its port.
+  // the user as the host and the password's start as its port, and refuses a start that isn't digits.
   it.each([
     "https://reader:1234/ab@mb.example.com",
     "https://reader:1234?ab@mb.example.com",
     "https://reader:1234#ab@mb.example.com",
+    "https://reader:pa/ss@mb.example.com",
+    "https://reader:pa?ss@mb.example.com",
+    "https://reader:pa#ss@mb.example.com",
   ])("exits 2 on %s, whose @ follows its host, printing and launching nothing", async (url) => {
     process.env["MB_URL"] = url;
     expect(await run(["dashboard", "12"], ON_A_TERMINAL)).toEqual({

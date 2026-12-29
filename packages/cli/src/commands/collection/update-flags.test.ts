@@ -3,16 +3,16 @@ import { describe, expect, it } from "vitest";
 import { CollectionUpdateInput } from "@metabase/client/domain/collection";
 import { ConfigError } from "@metabase/client/errors";
 
-import { readJsonBody, type BodySources } from "../../runtime/body";
+import { readJsonBody } from "../../runtime/body";
 import type { FlagValues } from "../flag-values";
+import type { BodyReader } from "../runtime";
 
 import { readUpdateInput, type updateFlags } from "./update-flags";
 
 type UpdateArgs = Partial<FlagValues<typeof updateFlags>>;
 
-function readCollectionBody(sources: BodySources): Promise<CollectionUpdateInput> {
-  return readJsonBody(sources, CollectionUpdateInput);
-}
+const readCollectionBody: BodyReader<CollectionUpdateInput> = (sources) =>
+  readJsonBody({ ...sources, stdinHoldsApiKey: false }, CollectionUpdateInput);
 
 function read(overrides: UpdateArgs): Promise<CollectionUpdateInput> {
   return readUpdateInput(

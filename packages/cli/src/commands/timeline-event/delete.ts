@@ -5,6 +5,7 @@ import { defineMetabaseCommand } from "../runtime";
 
 export default defineMetabaseCommand({
   meta: { name: "delete", description: "Permanently delete a timeline event by id" },
+  details: "You can't undo this. To keep the event restorable, use `mb timeline-event archive`.",
   requires: ["timelineEvent.delete"],
   args: {
     ...outputFlags,

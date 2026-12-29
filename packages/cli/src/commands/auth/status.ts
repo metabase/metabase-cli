@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { displayUrl } from "@metabase/client/url";
-
 import { readProfileRecord } from "../../core/auth/storage";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
 import { resolveProfileName } from "../../core/config";
@@ -17,6 +15,7 @@ import { outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import {
   renderAuthMethod,
+  renderProfileUrl,
   renderSkew,
   renderTimestamp,
   renderUserName,
@@ -85,7 +84,7 @@ export default defineMetabaseCommand({
       {
         profile: profileName,
         present: true,
-        url: displayUrl(record.url),
+        url: renderProfileUrl(record.url),
         method: profileAuthMethod(record),
         user: probe?.user ?? null,
         ...summarizeServer(probe),

@@ -4,7 +4,7 @@ export default defineCommandGroup({
   name: "dashboard",
   description: "Manage dashboards",
   docs: [
-    "A body with an unknown parameter `type` is refused before sending, and the error lists every allowed type. An edit replaces the whole `parameters` array: a parameter it leaves out is deleted. A parameter's `id` is any non-blank string unique within the dashboard, and each dashcard's `parameter_mappings[].parameter_id` must match one exactly.",
+    "A parameter's `id` is any non-blank string unique within the dashboard, and each dashcard's `parameter_mappings[].parameter_id` must match one exactly.",
     "## Dashcards",
     "A dashboard groups cards (questions, models, metrics) into one layout. Each card on a dashboard is a dashcard: a placement with its own `id`, a position (`row`, `col`) and a size (`size_x`, `size_y`). Dashcards live in the dashboard's `dashcards` array.",
     "## Dashboard parameters (filters)",
@@ -14,10 +14,9 @@ export default defineCommandGroup({
   skills: [
     {
       skill: "dashboard",
-      purpose: "wiring filters, linked filters, cross-filtering, click behavior, tabs",
+      purpose: "24-column grid layout, filters, cross-filtering, click behavior, tabs",
     },
     { skill: "visualization", purpose: "dashcard display and visualization_settings" },
-    { skill: "core", purpose: "the 24-column dashcard grid layout" },
   ],
   subCommands: {
     list: () => import("./list").then((mod) => mod.default),

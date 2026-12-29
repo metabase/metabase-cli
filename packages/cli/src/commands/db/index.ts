@@ -4,15 +4,11 @@ export default defineCommandGroup({
   name: "db",
   description: "Inspect and sync databases; turn data actions on or off",
   alias: "database",
-  docs: [
-    "## Walk a database from tables to fields",
-    "Start with [`mb db get <db-id> --include tables`](#mb-db-get), the compact table map. Pick the relevant tables, then fetch their fields one table at a time with [`mb table fields <table-id>`](table.md#mb-table-fields). When the answer outgrows the `--max-bytes` cap, the error names the next command down the ladder.",
-    "On a warehouse with hundreds of tables, traverse by schema ([`mb db schemas <db-id>`](#mb-db-schemas), then [`mb db schema-tables <db-id> <schema>`](#mb-db-schema-tables)), or find tables by name with [`mb search <term> --models table --db-id <db-id>`](search.md).",
+  details: [
+    "To explore a database, start with `mb db get <db-id> --include tables`, the compact table map. Pick the relevant tables, then fetch their fields one table at a time with `mb table fields <table-id>`. When the answer outgrows the `--max-bytes` cap, the error names the narrower command to run.",
+    "On a warehouse with hundreds of tables, go by schema (`mb db schemas <db-id>`, then `mb db schema-tables <db-id> <schema>`), or find tables by name with `mb search <term> --models table --db-id <db-id> --limit 10`.",
   ].join("\n\n"),
-  skills: [
-    { skill: "core", purpose: "the database traversal ladder and schema sync" },
-    { skill: "data-workflow", purpose: "model a raw database into clean tables" },
-  ],
+  skills: [{ skill: "data-workflow", purpose: "model a raw database into clean tables" }],
   subCommands: {
     list: () => import("./list").then((m) => m.default),
     get: () => import("./get").then((m) => m.default),

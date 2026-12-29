@@ -10,6 +10,7 @@ import { parseJson } from "@metabase/client/json";
 import { type TempConfigHome, setupTempConfigHome } from "../../core/auth/temp-config-home";
 import { CiEvent, type JobState } from "../../core/ci-events";
 import type { ErrorCode } from "../../runtime/coded-config-error";
+import { attachTerminalToStdin, pipeIntoStdin, restoreStdin } from "../../runtime/stdin-mock";
 import { type TempGitRepo, createTempGitRepo } from "../../runtime/temp-git-repo";
 
 interface StubbedState {
@@ -802,6 +803,69 @@ describe("ci run: a changed transform tested on Metabase", () => {
       ],
     ]);
   });
+
+  it.each([
+    {
+      stdin: "an empty pipe",
+      attach: () => pipeIntoStdin(""),
+      refusal: "--api-key - read nothing from stdin; pipe the API key in",
+    },
+    {
+      stdin: "a terminal",
+      attach: attachTerminalToStdin,
+      refusal:
+        "--api-key - reads the key from piped stdin, but stdin is a terminal; pipe the key in",
+    },
+  ])(
+    "ends both stages and the job errored, not exit 2, when --api-key - finds $stdin on stdin",
+    async ({ attach, refusal }) => {
+      delete process.env["MB_API_KEY"];
+      serveRun(() => json(PASSED_RUN));
+      attach();
+
+      const result = await run(["--repo", repo.path, "--base", "main", "--api-key", "-"]).finally(
+        restoreStdin,
+      );
+
+      expect([result.exitCode, events(result.stdout).slice(2)]).toEqual([
+        1,
+        [
+          {
+            ...envelope,
+            seq: 2,
+            type: "stage.end",
+            stage: "lint",
+            status: "errored",
+            stopped: {
+              code: "ci.no-credential",
+              message: `no Metabase credential, so the lint report was not read: ${refusal}`,
+            },
+            skipped: null,
+          },
+          { ...envelope, seq: 3, type: "stage.start", stage: "unit" },
+          {
+            ...envelope,
+            seq: 4,
+            type: "stage.end",
+            stage: "unit",
+            status: "errored",
+            stopped: {
+              code: "ci.no-credential",
+              message: `no Metabase credential, so the tests did not run: ${refusal}`,
+            },
+            skipped: null,
+          },
+          {
+            ...envelope,
+            seq: 5,
+            type: "job.end",
+            state: "errored",
+            counts: { checks: 0, warnings: 0 },
+          },
+        ],
+      ]);
+    },
+  );
 
   it("skips lint on a server without the lint report, passing the job on its tests", async () => {
     serveMetabase({

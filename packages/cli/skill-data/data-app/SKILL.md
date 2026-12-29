@@ -181,7 +181,7 @@ curl -s "http://localhost:5174/__data-app/diagnostics?startEventId=0"
 
 <!-- requires: dataAppGeneratedTypeScript, serializationLint -->
 
-2. In `<repo>`, `mb serialization normalize --folder collections/data_apps --profile <name>`, which rewrites the app's question and action files as an export does, or none, exiting 1, when it refuses one (`data-app-data`, _Questions_); `data_apps/<slug>/` needs no rewriting. Then `mb data-app generate-queries <slug> --profile <name>` (`data-app-data`) and `mb data-app generate-actions <slug> --profile <name>` (`data-app-actions`), which refuse a table or field the instance lacks. Nothing changes in Metabase.
+2. In `<repo>`, `mb serialization normalize` the app's files with `--profile <name>` (`data-app-data`, _Questions_, step 4), which rewrites its question and action files as an export does, or none, exiting 1, when it refuses one; `data_apps/<slug>/` needs no rewriting. Then `mb data-app generate-queries <slug> --profile <name>` (`data-app-data`) and `mb data-app generate-actions <slug> --profile <name>` (`data-app-actions`), which refuse a table or field the instance lacks. Nothing changes in Metabase.
 
 <!-- /requires -->
 

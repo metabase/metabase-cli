@@ -14,8 +14,7 @@ export default defineMetabaseCommand({
     description: "Trigger a manual schema sync for a database",
   },
   details:
-    "Queues an async schema sync and returns immediately. Pass --wait to poll the database until its initial_sync_status reports `complete` (a database that has already finished its initial sync returns at once). To wait for a specific newly-materialized transform table to register, prefer `mb transform run <id> --sync`.",
-  docs: 'Prints `{ id, status: "ok" }`, plus `initial_sync_status` with `--wait`.',
+    'Queues an async schema sync and returns immediately with `{ id, status: "ok" }`, which doesn\'t mean the sync is done. Pass --wait to poll the database until its initial_sync_status reports `complete` (a database that has already finished its initial sync returns at once) and add `initial_sync_status` to the output. To wait for a specific newly-materialized transform table to register, prefer `mb transform run <id> --sync`.',
   requires: ["database.syncSchema"],
   args: {
     ...outputFlags,

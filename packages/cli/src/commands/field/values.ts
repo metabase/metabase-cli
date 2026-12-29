@@ -11,7 +11,8 @@ export default defineMetabaseCommand({
     name: "values",
     description: "Fetch the cached distinct values for a field (FieldValues list)",
   },
-  docs: "Returns `{ values, field_id, has_more_values }`; `values` is empty on a field whose `has_field_values` is `none` or `search`.",
+  details:
+    "Reads the cached set, which the server first fills from the warehouse when it holds none, so the values can be stale. Returns `{ values, field_id, has_more_values }`: `has_more_values: true` means the cache holds only part of the values, and `values` is empty on a field whose `has_field_values` is `none` or `search`.",
   requires: ["field.values"],
   args: {
     ...outputFlags,

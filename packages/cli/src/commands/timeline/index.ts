@@ -1,14 +1,10 @@
+import { featureMention } from "../../runtime/command-help";
 import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "timeline",
   description: "Manage timelines (events annotating time-series charts)",
-  skills: [
-    {
-      skill: "core",
-      purpose: "collection scoping — events render only on questions in the timeline's collection",
-    },
-  ],
+  details: `A time-series chart draws a timeline's events whose \`timestamp\` falls inside its range. A saved question draws the timelines its \`visualization_settings\` list on a server with ${featureMention("timelineSelectionOnSavedQuestions")}, and those in its own collection on any other (a \`collection_id\` of \`null\` is the root, and sub-collections don't count). A dashboard card draws the timelines its card's \`visualization_settings\` list on a server with ${featureMention("timelineEventsOnDashboardCards")}, and none on any other. To cover every case, keep the card in the timeline's collection and set \`"timeline.selected_timeline_ids": [<timeline-id>]\` in its \`visualization_settings\`.`,
   subCommands: {
     list: () => import("./list").then((mod) => mod.default),
     get: () => import("./get").then((mod) => mod.default),

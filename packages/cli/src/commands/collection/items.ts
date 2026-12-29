@@ -29,6 +29,7 @@ const pinnedStateFlag = choiceArg(
 
 export default defineMetabaseCommand({
   meta: { name: "items", description: "List items inside a collection" },
+  details: "Reads pages from the server only until the output cap or `--limit` is full.",
   docs: "The items under `root` carry `collection_id: null`.",
   requires: ["collection.itemPages"],
   args: {

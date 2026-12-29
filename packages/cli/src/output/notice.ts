@@ -1,3 +1,4 @@
+import { reloginAdvice, withoutFinalPeriod } from "../core/failure-reason";
 import { maskUrlUserinfo } from "../core/userinfo";
 import { clearProgressLine } from "./progress";
 import { printableLines } from "./table";
@@ -22,8 +23,8 @@ export function preflightUncheckedNotice(reason: string): string {
   return `Skipped preflight: could not check the server (${withoutFinalPeriod(reason)}), so the request went out unchecked. A server without a feature it needs ${PREFLIGHT_RISK}.`;
 }
 
-function withoutFinalPeriod(text: string): string {
-  return text.endsWith(".") ? text.slice(0, -1) : text;
+export function reloginNotice(profile: string, reason: string): string {
+  return `${profile}: ${reloginAdvice(profile, reason)}`;
 }
 
 const LIST_TRUNCATION_REMEDY = "narrow the selection or raise --max-bytes";

@@ -11,6 +11,7 @@ import { defineMetabaseCommand } from "../runtime";
 
 import {
   CARD_REFERENCE_REFUSAL,
+  DASHBOARD_LAYOUT_RULES,
   preflightDashcardCardReferences,
   wrapChainedDashboardWriteError,
 } from "./preflight";
@@ -25,14 +26,19 @@ export default defineMetabaseCommand({
   details: [
     "Every dashcard must include card_id (a card id, or null for a virtual card). Any positive card_id is pre-flight-validated (exists and readable, not archived) before the dashboard is created.",
     CARD_REFERENCE_REFUSAL,
+    DASHBOARD_LAYOUT_RULES,
+    "The body takes the same `dashcards`, `tabs` and `parameters` as `mb dashboard update`, so one call can lay out the whole dashboard.",
   ].join(" "),
   docs: [
-    "A negative dashcard id creates a new dashcard. With dashcards or tabs in the body, a follow-up update applies them and the command prints the dashboard as that update left it; when that update fails, the dashboard still exists.",
+    "With dashcards in the body, a follow-up update applies them and the tabs, and the command prints the dashboard as that update left it; when that update fails, the dashboard still exists.",
     "If the follow-up update fails, the error reads `dashboard <id> created but the follow-up update to dashboard <id> failed: <reason>; dashcards not applied`. Send the layout again with `mb dashboard update <id> --body '{\"dashcards\":[…]}'`, or archive the dashboard with [`mb dashboard archive`](#mb-dashboard-archive).",
   ].join("\n\n"),
   skills: [
-    { skill: "dashboard", purpose: "wiring filters, cross-filtering, click behavior, tabs" },
-    { skill: "visualization", purpose: "dashcard visualization_settings and the 24-column grid" },
+    {
+      skill: "dashboard",
+      purpose: "24-column grid layout, filters, cross-filtering, click behavior, tabs",
+    },
+    { skill: "visualization", purpose: "dashcard visualization_settings" },
   ],
   requires: ["dashboard.create", "dashboard.update", "dashboard.checkCardReferences"],
   args: {

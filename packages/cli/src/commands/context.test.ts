@@ -150,6 +150,7 @@ describe("resolveCommonFlags — full result shape", () => {
       range: { offset: 0, limit: undefined },
       url: undefined,
       apiKey: undefined,
+      stdinHoldsApiKey: false,
       profile: undefined,
       skipPreflight: undefined,
     });
@@ -179,6 +180,7 @@ describe("resolveCommonFlags — full result shape", () => {
       range: { offset: 50, limit: 25 },
       url: "https://m.example.com",
       apiKey: "secret",
+      stdinHoldsApiKey: false,
       profile: "prod",
       skipPreflight: true,
     });

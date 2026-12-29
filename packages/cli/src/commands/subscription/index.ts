@@ -3,6 +3,8 @@ import { defineCommandGroup } from "../group";
 export default defineCommandGroup({
   name: "subscription",
   description: "Manage subscriptions (scheduled dashboard delivery)",
+  details:
+    "A subscription delivers one dashboard on a schedule. To watch one card and send when a condition holds, use `mb alert`. The two have different schedules, channels and recipients, so never reuse one's body for the other.",
   skills: [
     {
       skill: "notification",

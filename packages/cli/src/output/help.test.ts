@@ -708,7 +708,7 @@ describe("showUsage", () => {
         "",
         "  Explore and query",
         "    alpha    Alpha line one",
-        secondLine,
+        `             ${secondLine}`,
         "    gamma    Gamma things",
         "",
       ]);
@@ -728,7 +728,7 @@ describe("showUsage", () => {
       "  Connect and set up",
       "    alpha    Alpha one",
       "",
-      "Alpha three",
+      "             Alpha three",
       "",
       "  Explore and query",
       "    gamma    Gamma things",
@@ -754,6 +754,23 @@ describe("showUsage", () => {
       "  Explore and query",
       "    gamma    Gamma things",
       "  beta, b    Beta things",
+      "",
+    ]);
+  });
+
+  it("prints a command with an empty description as its names alone", async () => {
+    const root = groupedRoot({ alpha: "connect", beta: "explore", gamma: "explore" }, "");
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "    alpha",
+      "",
+      "  Explore and query",
+      "  beta, b    Beta things",
+      "    gamma    Gamma things",
       "",
     ]);
   });

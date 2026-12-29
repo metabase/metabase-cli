@@ -13,8 +13,14 @@ const NumberSettingValue = SettingValue.extend({ value: z.number() });
 const StringArraySettingValue = SettingValue.extend({ value: z.array(z.string()) });
 
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
-import { cliErrorMessage } from "./cli-error";
-import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { cliErrorCategory, cliErrorMessage } from "./cli-error";
+import {
+  cleanupConfigHome,
+  mkTempConfigHome,
+  runCli,
+  runCliWithKeyOnStdin,
+  type RunCliResult,
+} from "./run-cli";
 import { requireServer } from "./server-gate";
 
 const remoteSyncSkip = requireServer(
@@ -183,6 +189,30 @@ describe("setting e2e", () => {
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain(`setting ${MUTABLE_KEY} value: invalid JSON`);
     expect(result.stdout).toBe("");
+  });
+
+  describe("--api-key -", () => {
+    function setWithKeyOnStdin(args: ReadonlyArray<string>): Promise<RunCliResult> {
+      return runCliWithKeyOnStdin(bootstrap, ["setting", "set", MUTABLE_KEY, ...args]);
+    }
+
+    it("set takes the positional value while stdin holds the key", async () => {
+      const result = await setWithKeyOnStdin(["false"]);
+
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(parseJson(result.stdout, SettingValue)).toEqual({ key: MUTABLE_KEY, value: false });
+    });
+
+    it("set with no value refuses, naming --file and a positional argument", async () => {
+      const result = await setWithKeyOnStdin([]);
+
+      expect(result.exitCode).toBe(2);
+      expect(cliErrorCategory(result.stderr)).toBe("config");
+      expect(cliErrorMessage(result.stderr)).toBe(
+        "stdin is already used by --api-key -; pass the body with --file or a positional argument",
+      );
+      expect(result.stdout).toBe("");
+    });
   });
 
   it("set with no value, no --file, and no piped stdin fails with ConfigError", async () => {

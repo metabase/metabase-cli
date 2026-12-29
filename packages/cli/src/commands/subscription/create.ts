@@ -3,6 +3,7 @@ import { featureMention } from "../../runtime/command-help";
 import { pulseView } from "../../output/views/pulse";
 import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
+import { CHANNEL_SETUP_CHECK } from "../channel-setup";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -15,6 +16,7 @@ export default defineMetabaseCommand({
     "`daily` needs `schedule_hour` (0-23); `weekly` also needs `schedule_day` (mon..sun); `monthly` also needs `schedule_frame` (first|mid|last).",
     'Email recipients are `[{email: "a@b.com"} | {id: <user-id>}]`; Slack targets a channel via `details: {channel: "#general"}`.',
     `Non-empty \`parameters\` (filter values for this subscription only) need ${featureMention(SUBSCRIPTION_FILTERS_GATE.feature)} and are refused (exit 2) without it, since such a server would send the dashboard's own filter values instead.`,
+    CHANNEL_SETUP_CHECK,
   ].join(" "),
   docs: "A channel is `enabled` unless it says otherwise.",
   requires: ["pulse.create"],

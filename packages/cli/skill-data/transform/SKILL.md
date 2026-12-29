@@ -1,6 +1,6 @@
 ---
 name: transform
-description: Author and run Metabase transforms via `mb`; where `mb skills list` offers the `data-test-plan` and `data-test` skills, make sure a transform is right ("verify my transform", "is it right") with a data test from them rather than by rerunning its SQL. Covers body shape (SQL or MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, output-table indexes, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "list transform runs", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-index …` / `mb transform-job …` / `mb transform-tag …`.
+description: Author and run Metabase transforms via `mb`; where `mb skills list` offers the `data-test` skill, make sure a transform is right ("verify my transform", "is it right") with a data test from it rather than by rerunning its SQL. Covers body shape (SQL or MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, output-table indexes, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "list transform runs", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-index …` / `mb transform-job …` / `mb transform-tag …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transforms]
 ---
@@ -11,7 +11,7 @@ A **transform** persists the result of a query (native SQL or MBQL) to a warehou
 
 <!-- requires: transformTests -->
 
-**To make sure a transform is right** ("verify it", "is it right", "does it work"), write a data test rather than rerun its SQL with `mb query`, which shows only what it outputs over today's data. A test replaces every table the transform reads with a fixture, runs the transform into a temp table, and checks that output against rows derived by hand. Plan it with `data-test-plan` (`mb skills get data-test-plan --format text`), then write and run it with `data-test` (`mb skills get data-test --format text`), which has the body, every `mb test` verb, the refusals, the run result and how `mb ci run` treats a changed transform.
+**To make sure a transform is right** ("verify it", "is it right", "does it work"), write a data test rather than rerun its SQL with `mb query`, which shows only what it outputs over today's data. A test replaces every table the transform reads with a fixture, runs the transform into a temp table, and checks that output against rows derived by hand. Write and run it with `data-test` (`mb skills get data-test --format text`), which has the body, every `mb test` verb, the refusals, the run result and how `mb ci run` treats a changed transform.
 
 <!-- /requires -->
 
@@ -57,7 +57,7 @@ mb transform run "$TRANSFORM_ID" --wait --profile <name> --json
 - The `--json` envelope is shape-stable: `{message, run_id, final}` (plus `target_table_id` under `--sync` — a number, or `null` if the table didn't register before the timeout). `final` is `null` when `--wait` is omitted or the run never started, otherwise a full `TransformRun` with `status` and `message`. On a failed run (`final.status` ∈ {`failed`, `timeout`, `canceled`}) the CLI exits 1 and writes a one-line `transform run <id> failed` to stderr; the failure detail lives only in `final.message` on stdout, so `jq -r '.final.message'` is where to look.
 - `transform create --json` returns the agent-facing compact projection: `{id, name, description, source_type, target: {type, database, schema, name}, target_db_id}`. Read `target.schema`/`target.name` directly off it — no follow-up `transform get`.
 - If a transform with the same `name` already has a YAML representation on disk under the configured remote-sync repo, `create` mints a `_2` suffix on the exported filename (the new transform gets a fresh `entity_id`; the prior one isn't touched). For "iterate on the same concept", prefer `transform update <id>` — see "Iterating on a failing transform".
-- **`collection_id` only accepts a collection in the `:transforms` namespace.** Transforms aren't filed next to cards and dashboards — a normal analytics collection id fails create/update with `collection_id: A Transform can only go in Collections in the :transforms namespace.` Omit `collection_id` to leave the transform uncollected (the common case), or reuse one from `mb collection list --namespace transforms --json`, or provision one with `mb collection create --body '{"name":"…"}' --namespace transforms --json` (see `core`) and pass the returned `id`. Cards and dashboards you build **on top of** the output table go in ordinary collections — so "put the transform and its dashboard in collection X" means _X holds the dashboard + cards; the transform stays in the transforms namespace._
+- **`collection_id` only accepts a collection in the `:transforms` namespace.** Transforms aren't filed next to cards and dashboards — a normal analytics collection id fails create/update with `collection_id: A Transform can only go in Collections in the :transforms namespace.` Omit `collection_id` to leave the transform uncollected (the common case), or reuse one from `mb collection list --namespace transforms --json`, or provision one with `mb collection create --body '{"name":"…"}' --namespace transforms --json` and pass the returned `id`. Cards and dashboards you build **on top of** the output table go in ordinary collections — so "put the transform and its dashboard in collection X" means _X holds the dashboard + cards; the transform stays in the transforms namespace._
 
 ## Inspect
 
@@ -211,7 +211,7 @@ Useful when you've changed the SELECT and want a fresh `CREATE TABLE` on the nex
 mb transform delete <id> --yes --profile <name>
 ```
 
-Removes the definition. Whether the materialized table is dropped depends on the server — check with `mb table list --db-id <db-id> --profile <name> --json` if it matters. Same `--yes` rule and message as `delete-table`.
+Removes the definition and keeps the output table. To drop the table, run `delete-table` first: it needs the transform. Same `--yes` rule and message as `delete-table`.
 
 ## Transform jobs (schedules)
 

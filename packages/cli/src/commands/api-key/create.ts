@@ -17,6 +17,7 @@ import { warn } from "../../output/notice";
 import { createdApiKeyView, StoredApiKey, storedApiKeyView } from "../../output/views/api-key";
 import { renderSaved } from "../../output/render";
 import { askForPlaintext, persistWithWarning } from "../auth/persist";
+import { renderProfileUrl } from "../auth/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseOptionalText } from "../parse-text";
@@ -74,10 +75,11 @@ export default defineMetabaseCommand({
     await storeAsProfile(created, profile, url, consent);
 
     const { unmasked_key: _unmasked, ...key } = created;
+    const shownUrl = renderProfileUrl(url);
     renderSaved(
-      { ...key, profile, url },
+      { ...key, profile, url: shownUrl },
       storedApiKeyView,
-      `Created API key ${key.id} "${key.name}" (${key.masked_key}) and stored it as profile "${profile}" for ${url}`,
+      `Created API key ${key.id} "${key.name}" (${key.masked_key}) and stored it as profile "${profile}" for ${shownUrl}`,
       ctx,
     );
   },

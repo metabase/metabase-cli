@@ -68,7 +68,7 @@ export default defineMetabaseCommand({
     description: "Run, compile, or inspect an ad-hoc MBQL or native query",
   },
   details: [
-    'Reads a JSON query body from --body, --file, or stdin and runs it. MBQL 5 is Metabase\'s structured query format, shaped {"lib/type": "mbql/query", "database": <database id>, "stages": [{"lib/type": "mbql.stage/mbql", "source-table": <table id>, "aggregation": [["count", {}]]}]} with ids from `mb database list` and `mb table list`; it is checked against a bundled JSON Schema before sending, and `mb schema query` prints that schema. With --db-id the input is SQL instead, from --sql or --file, or from stdin when neither is given; --sql with --file is refused, and stdin piped beside either is not read. The CLI builds {"lib/type": "mbql/query", "database": <--db-id>, "stages": [{"lib/type": "mbql.stage/native", "native": <the SQL>}]} from the SQL and sends that query down the path a JSON body takes, in every mode. A query with {{…}} template tags needs the JSON body. --dry-run checks the body without running it: the local schema check, then the server compiles it to native SQL without touching the warehouse. It prints {ok, errors:[{path, message}], sql} and exits 0 when the query compiled, 2 when either check rejected it. Legacy MBQL 4 and legacy native bodies skip the local check. --compile prints the native query the server compiles the body to,',
+    'Reads a JSON query body from --body, --file, or stdin and runs it. MBQL 5 is Metabase\'s structured query format, shaped {"lib/type": "mbql/query", "database": <database id>, "stages": [{"lib/type": "mbql.stage/mbql", "source-table": <table id>, "aggregation": [["count", {}]]}]} with ids from `mb database list` and `mb table list`; it is checked against a bundled JSON Schema before sending, and `mb schema query` prints that schema. With --db-id the input is SQL instead, from --sql or --file, or from stdin when neither is given; --sql with --file is refused, and stdin piped beside either is not read. Under --api-key -, stdin holds the key, so pass the SQL with --sql or a --file path. The CLI builds {"lib/type": "mbql/query", "database": <--db-id>, "stages": [{"lib/type": "mbql.stage/native", "native": <the SQL>}]} from the SQL and sends that query down the path a JSON body takes, in every mode. A query with {{…}} template tags needs the JSON body. --dry-run checks the body without running it: the local schema check, then the server compiles it to native SQL without touching the warehouse. It prints {ok, errors:[{path, message}], sql} and exits 0 when the query compiled, 2 when either check rejected it. Legacy MBQL 4 and legacy native bodies skip the local check. --compile prints the native query the server compiles the body to,',
     `--metadata the databases, tables, source cards, fields and snippets the body touches (a source card under cards on a server with ${featureMention("queryMetadataSourceCards")}, as a card__<id> table in tables elsewhere), and --export-format streams the rows as csv, json or xlsx; the three are mutually exclusive with each other and with --dry-run.`,
     "An export takes its column formatting and pivot layout from --visualization-settings, since an ad-hoc query has no card to read them from: --pivot-results needs their pivot_table.column_split. It refuses --full, --fields and --max-bytes.",
     STREAM_DETAILS,
@@ -126,7 +126,7 @@ export default defineMetabaseCommand({
     if (mode.kind === "export") {
       assertStreamedOutput(ctx);
     }
-    const source = resolveQuerySource(args);
+    const source = resolveQuerySource(args, ctx.stdinHoldsApiKey);
 
     if (mode.kind === "dry-run") {
       const query = await readQuery(source, { skip: false, dryRun: true });
@@ -221,7 +221,7 @@ async function readQueryBody(source: QuerySource): Promise<unknown> {
   if (source.kind === "body") {
     return await readJsonBody(source.sources, QueryBody);
   }
-  return nativeQuery(source.databaseId, await readSql(source.input));
+  return nativeQuery(source.databaseId, await readSql(source.input, source.stdinHoldsApiKey));
 }
 
 function preflightQuery(body: unknown, options: PreflightOptions): void {

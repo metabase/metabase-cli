@@ -12,6 +12,7 @@ import {
   ignoreLocalEnv,
   readDataAppEntities,
   scaffoldDataAppProject,
+  writeDataAppManifest,
   writeProjectFile,
 } from "./data-app-project";
 
@@ -241,6 +242,47 @@ describe("data app project files", () => {
 
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe(`path not found: ${join(tempDir, "data_apps/sales/data_app.yaml")}`);
+  });
+
+  it("writes the app's manifest and its collection's file as an export writes them", async () => {
+    const previousDir = process.cwd();
+    process.chdir(tempDir);
+    try {
+      await writeDataAppManifest({
+        slug: "sales",
+        entityId: "CCCCCCCCCCCCCCCCCCCCC",
+        collectionEntityId: APP_COLLECTION,
+      });
+    } finally {
+      process.chdir(previousDir);
+    }
+
+    expect(readFileSync(join(tempDir, "data_apps/sales/data_app.yaml"), "utf8")).toBe(
+      [
+        "allowed_actions: []",
+        "allowed_hosts: []",
+        `collection: ${APP_COLLECTION}`,
+        "entity_id: CCCCCCCCCCCCCCCCCCCCC",
+        "name: sales",
+        "path: dist/index.js",
+        "slug: sales",
+        "version: 1",
+        "serdes/meta:",
+        "- model: DataApp",
+        "",
+      ].join("\n"),
+    );
+    expect(readFileSync(join(tempDir, `${APP_FOLDER}.yaml`), "utf8")).toBe(
+      [
+        "name: 'Data App: sales'",
+        `entity_id: ${APP_COLLECTION}`,
+        "slug: data_app__sales",
+        "namespace: data-apps",
+        "serdes/meta:",
+        "- model: Collection",
+        "",
+      ].join("\n"),
+    );
   });
 
   it("writes a project file, creating its parent directories", async () => {

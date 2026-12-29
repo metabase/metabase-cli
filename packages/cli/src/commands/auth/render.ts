@@ -1,6 +1,8 @@
+import { displayUrl, redactUrl } from "@metabase/client/url";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import { Skew } from "@metabase/client/version/profile";
 
+import { atPastHostRefusal } from "../../core/userinfo";
 import { EMPTY_CELL } from "../../output/table";
 
 const SKEW_LABEL: Readonly<Record<Skew, string>> = Object.freeze({
@@ -61,4 +63,21 @@ export function renderTimestamp(value: unknown): string {
 export function renderSkew(value: unknown): string {
   const parsed = Skew.safeParse(value);
   return parsed.success ? SKEW_LABEL[parsed.data] : EMPTY_CELL;
+}
+
+// A profile's URL as it may be shown: its origin and path. A stored URL that doesn't parse, or that
+// parses with an `@` after its host, where the origin may be a user and the start of a password, is
+// shown as written, with its userinfo and any token its query holds masked.
+export function renderProfileUrl(url: string): string {
+  if (atPastHostRefusal(url) !== null) {
+    return redactUrl(url);
+  }
+  try {
+    return displayUrl(url);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      return redactUrl(url);
+    }
+    throw error;
+  }
 }

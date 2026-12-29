@@ -141,6 +141,7 @@ interface GroupPage {
   file: string;
   name: string;
   description: string | null;
+  details: string | null;
   docs: string | null;
   aliases: readonly string[];
   defaultCommand: string | null;
@@ -223,6 +224,7 @@ async function collectPage(
     file,
     name: node.key,
     description: index.description,
+    details: index.details ?? null,
     docs: readDocs(node.command),
     aliases: toAliasArray(meta?.alias),
     defaultCommand: defaultCommand ?? null,
@@ -489,6 +491,7 @@ function renderPage(page: ReferencePage): string {
     ...defaultCommandBlocks(page.name, page.defaultCommand),
     ...pageCommonBlocks(page.common),
     ...skillsBlocks(page.skills),
+    ...detailsBlocks(page.details),
     ...detailsBlocks(page.docs),
     ...page.commands.flatMap((command) => [
       `## ${commandName(command.path)}`,

@@ -27,10 +27,11 @@ const libraryPublishResultView: ResourceView<LibraryPublishResultJson> = {
 export default defineMetabaseCommand({
   meta: {
     name: "publish",
-    description: "Publish tables (and their upstream dependencies) to the Library Data collection",
+    description:
+      "Publish tables (and the tables their display values come from) to the Library Data collection",
   },
   details: [
-    'Sets each selected table and every upstream table it depends on into the Library Data collection, so they appear first in data pickers and rank up in search. The Library Data collection is resolved automatically (and the Library is created if it doesn\'t exist yet). Select with --table-ids, --db-ids, or --schemas (each schema id is "<db-id>:<schema>", e.g. 1:public); the filters are combined.',
+    'Sets each selected table, and recursively every table that its foreign keys take display values from, into the Library Data collection, so they appear first in data pickers and rank up in search. The Library Data collection is resolved automatically (and the Library is created if it doesn\'t exist yet). Select with --table-ids, --db-ids, or --schemas (each schema id is "<db-id>:<schema>", e.g. 1:public); the filters are combined. Needs an admin or a data analyst with write and query permission on every table it changes; without that the server answers 403 and publishes no table.',
     `On a server with ${featureMention("remoteSyncFlagsAnyCollection")}, publishing does not add the Library to the git-sync scope: on an instance with remote sync configured, run \`mb git-sync add-collection <library-id>\` with the Library root's id, so exports carry the published tables' metadata and the rest of the Library. A newer server always syncs the Library.`,
   ].join(" "),
   docs: [

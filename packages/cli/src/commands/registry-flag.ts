@@ -5,7 +5,7 @@ import { interruptSignal } from "../runtime/interrupt";
 export const registryFlag = {
   registry: {
     type: "string",
-    description: `npm registry URL (default: ${DEFAULT_REGISTRY})`,
+    description: `npm registry URL, with any \`@\` in its path written as \`%40\` (default: ${DEFAULT_REGISTRY})`,
   },
 } as const;
 

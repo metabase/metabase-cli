@@ -106,7 +106,7 @@ Everything else on a field/table (physical `name`, `base_type`, `effective_type`
 
 <!-- requires: library -->
 
-· `collection_id` — the Library **Data** collection a published table sits in (`mb library publish` sets it; see `core`)
+· `collection_id` — the Library **Data** collection a published table sits in (`mb library publish` sets it)
 
 <!-- /requires -->
 

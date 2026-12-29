@@ -140,11 +140,12 @@ export const FEATURE_RULES = {
   // them refuses that format with a 400.
   dataTestFixtures: { since: 66, tokenFeature: "transforms-testing" },
   testSuites: { since: 66, tokenFeature: "transforms-testing" },
-  // Every data test needs a writable connection that differs from the default one on its database
-  // and, where the driver lists table privileges, a default login that may change no table. A test
-  // read in full carries `database_refusal`, and a transform or action test `can_run`. 66.1 is the
-  // first release with these checks; the 66.0 betas, which this major-only rule also covers, lack
-  // them.
+  // An action test needs a writable connection that differs from the default one on its database
+  // and, where the driver lists table privileges, a default login that may change no table; 66.1 to
+  // 66.3.1 ask the same of every type of data test. A test read in full carries `database_refusal`,
+  // and a transform or action test `can_run`. 66.1 is the first release with all of this; the 66.0
+  // betas, which this major-only rule also covers, refuse at most an action test on a database with
+  // no writable connection.
   dataTestsNeedWritableConnection: { since: 66, tokenFeature: "transforms-testing" },
   // A test whose transform does not run is refused with `transform-failed`; later servers say
   // `query-failed`.
@@ -182,9 +183,9 @@ export const FEATURE_RULES = {
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
-  // Saved data tests and test fixtures are graph nodes, and `dependents_count` counts them; a 66
-  // patch release may carry it too.
-  dataTestDependencyGraph: { since: 67 },
+  // Saved data tests and test fixtures are graph nodes, and `dependents_count` counts them. 66.1.2
+  // is the first release with them; this major-only rule also covers 66.0 to 66.1.1, which lack them.
+  dataTestDependencyGraph: { since: 66 },
   // From v66 no database stands in for the saved questions.
   savedQuestionsDatabase: { since: 58, until: 65 },
   // A database can be made a stub, which keeps its tables and the content on them and loses its
@@ -222,6 +223,14 @@ export const FEATURE_RULES = {
   exportCsvByteOrderMark: { since: 63 },
   // A timeline or timeline event takes the icons mail_at, info, note and event.
   timelineExtendedIcons: { since: 64 },
+  // A dashboard card draws the timelines its card's `visualization_settings` list; an older server
+  // draws no events on a dashboard.
+  timelineEventsOnDashboardCards: { since: 64 },
+  // A saved question draws the timelines its `visualization_settings` list; an older server draws
+  // those in the question's collection.
+  timelineSelectionOnSavedQuestions: { since: 65 },
+  // A CSV upload over 50 MB is a 413; an older server sets no limit of its own.
+  uploadSizeLimit: { since: 64 },
   workspaces: { since: 66, tokenFeature: "workspaces" },
   // A workspace takes one more database, or gives one up, after its create.
   workspaceDatabaseChanges: { since: 67 },

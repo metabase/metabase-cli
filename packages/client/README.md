@@ -1,6 +1,6 @@
 # @metabase/client
 
-The Metabase API client behind [`@metabase/cli`](https://github.com/metabase/metabase-cli#readme).
+The Metabase API client behind [`@metabase/cli`](https://www.metabase.com/docs/latest/installation-and-operation/metabase-cli).
 It owns the HTTP boundary, a Zod schema per Metabase resource, the OAuth login flow, and the server
 version model.
 

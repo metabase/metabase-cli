@@ -6,9 +6,11 @@ import { isBlank, isPlainObject } from "@metabase/client/predicates";
 import { CodedConfigError } from "../runtime/coded-config-error";
 import {
   DEFAULT_FLAG_NAME,
+  readFileApartFromStdin,
   readInput,
   STDIN_ARG,
   STDIN_FIRST_CHUNK_TIMEOUT_MS,
+  stdinHeldError,
 } from "../runtime/input";
 import { MBQL_QUERY_TYPE } from "./schema/validate";
 
@@ -44,16 +46,30 @@ interface SqlOnStdin {
 
 export type SqlOrigin = InlineSql | SqlFile | SqlOnStdin;
 
-export async function readSql(origin: SqlOrigin): Promise<string> {
-  return sqlToRun(origin, await sqlText(origin));
+export async function readSql(origin: SqlOrigin, stdinHoldsApiKey: boolean): Promise<string> {
+  return sqlToRun(origin, await sqlText(origin, stdinHoldsApiKey));
 }
 
-async function sqlText(origin: SqlOrigin): Promise<string> {
+async function sqlText(origin: SqlOrigin, stdinHoldsApiKey: boolean): Promise<string> {
   if (origin.kind === "inline") {
     return origin.text;
   }
+  if (stdinHoldsApiKey) {
+    return await sqlApartFromStdin(origin);
+  }
   const file = origin.kind === "file" ? origin.path : undefined;
-  return await readInput({ file, required: false });
+  return await readInput({ file, required: false, stdinHoldsApiKey: false });
+}
+
+// Under `--api-key -` stdin holds the key, which must never be read as SQL: neither stdin itself nor
+// a `--file` path that opens it.
+async function sqlApartFromStdin(origin: SqlFile | SqlOnStdin): Promise<string> {
+  const refusal = stdinHeldError(`the SQL with ${SQL_FLAG} or ${FILE_FLAG}`);
+  if (origin.kind === "stdin" || origin.path === STDIN_ARG) {
+    throw refusal;
+  }
+  const bytes = await readFileApartFromStdin(origin.path, refusal);
+  return bytes.toString("utf8");
 }
 
 export function sqlToRun(origin: SqlOrigin, text: string): string {

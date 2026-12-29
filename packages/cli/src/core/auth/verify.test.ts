@@ -125,6 +125,23 @@ describe("verifyAndProbe", () => {
     });
   });
 
+  it("fails, before any request, for a key the client cannot send", async () => {
+    const capture = captureFetch([]);
+    vi.stubGlobal("fetch", capture.fetch);
+
+    expect(await verifyAndProbe(BASE_URL, { kind: "apiKey", apiKey: "mb_verify\nkey" })).toEqual({
+      ok: false,
+      which: "user",
+      kind: "auth",
+      code: "usage.invalid-value",
+      message:
+        'Credential field "apiKey" has a character at index 9 (U+000A) that cannot be sent in an HTTP header. Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.',
+      unsent: "credential",
+      server: null,
+    });
+    expect(capture.calls).toEqual([]);
+  });
+
   it("names the request a transport failure never reached", async () => {
     const unreachable = [new TypeError("fetch failed"), new TypeError("fetch failed")];
     const capture = captureFetch(unreachable);
@@ -137,6 +154,33 @@ describe("verifyAndProbe", () => {
       code: "network.unreachable",
       endpoint: `${BASE_URL}/api/user/current`,
       message: "Could not reach Metabase: fetch failed",
+      server: null,
+    });
+  });
+
+  // A server too old to accept the key still says which version it is.
+  it("keeps the server's properties when only the user read fails", async () => {
+    const capture = captureFetch([
+      jsonResponse({ message: "Unauthenticated" }, 401),
+      jsonResponse({ version: { tag: "v0.57.0" }, "token-features": {} }),
+    ]);
+    vi.stubGlobal("fetch", capture.fetch);
+
+    expect(await verifyAndProbe(BASE_URL, CREDENTIAL)).toEqual({
+      ok: false,
+      which: "user",
+      kind: "auth",
+      code: "auth.rejected",
+      status: 401,
+      endpoint: `${BASE_URL}/api/user/current`,
+      message: "Unauthenticated",
+      server: {
+        version: { kind: "release", tag: "v0.57.0", major: 57, patch: 0 },
+        edition: "oss",
+        date: null,
+        hash: null,
+        tokenFeatures: {},
+      },
     });
   });
 });

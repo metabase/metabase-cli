@@ -5,10 +5,7 @@ export default defineCommandGroup({
   description: "Manage transforms",
   skills: [
     { skill: "transform", purpose: "body shape, run-with-wait, iterate" },
-    {
-      skill: "data-test-plan",
-      purpose: "make sure a transform is right: plan its tests, then write them with data-test",
-    },
+    { skill: "data-test", purpose: "make sure a transform is right: write and run its tests" },
     { skill: "mbql", purpose: "MBQL source.query bodies" },
   ],
   subCommands: {

@@ -7,7 +7,7 @@ requires: [transformTests]
 
 # Data tests
 
-A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares; the last sections hold what differs per type. What to test is the `data-test-plan` skill's (`mb skills get data-test-plan --format text`).
+A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares; the last sections hold what differs per type.
 
 Flag, body-input precedence and `./.scratch` conventions live in `core` (`mb skills get core --format text`). `--id` names the entity under test as `<type>:<id>` (`transform:12`, `card:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`transform-test:34`) for `get`, `update`, `delete`, `run` and `runs`; `get-run` takes a run id as a positional argument. An entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested; one on a database the server cannot test is refused (`unsupported-driver`).
 
@@ -146,7 +146,7 @@ A refusal of how the entity's database is set up (`shared-write-login`, `writabl
 
 A code missing here: read the message, which names what to fix.
 
-A 403 is a permission, not a refusal: the identity lacks access to the entity, its query or its database.
+A 403 is a permission: the identity lacks access to the entity, its query, its database or a fixture. The exception is `impersonation-statement`: input and expectation SQL must each be one SELECT.
 
 ## Results
 
@@ -352,7 +352,7 @@ An action test runs a query action's SQL on the fixtures and checks the tables i
 - **`inputs`** cover every table the SQL reads or modifies, and declare the columns it writes as well as those it reads.
 - **`expectations`** are `empty` only, since there is no output to compare (`no-output`). Their SQL reads the modified tables, each under the schema and name its input gives, and takes no `{{...}}` (`unparseable-source`). A run's `tables` maps the inputs only.
 - The temp tables have no keys, constraints, defaults or triggers: a Postgres `ON CONFLICT (…)` fails to run, a generated id is NULL on Postgres and can be 0 on MySQL, and a write that breaks a constraint passes.
-- Only a query action can be tested (`unsupported-action`), on a Postgres or MySQL database with data actions on (`actions-disabled`) and a writable connection (`shared-write-login`). An admin adds the connection in the database's settings, on a server with the `writable_connection` premium feature; a workspace instance needs none.
+- Only a query action can be tested (`unsupported-action`), on a Postgres or MySQL database with data actions on (`actions-disabled`), a writable connection (`shared-write-login`) and, on Postgres, a default login that may change no table (`writable-default-login`). An admin sets both in the database's settings; a workspace instance needs neither.
 - Saving an action test needs an admin. Running one needs read access to the action and to any card its SQL includes, and unrestricted access to the data of every table in the action's database, whether or not the test reads it.
 
 <!-- /requires -->

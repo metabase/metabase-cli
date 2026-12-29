@@ -9,7 +9,7 @@ import { parseJson } from "@metabase/client/json";
 import type { FeatureName } from "@metabase/client/version/features";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 import type { RequirementFailure } from "@metabase/client/version/capability-error";
-import { checkFeatures } from "@metabase/client/version/requirement-check";
+import { checkFeatures, worktreeFailure } from "@metabase/client/version/requirement-check";
 import { describeVersion, type ReleaseVersion } from "@metabase/client/version/tag";
 
 import { readBootstrapSync } from "./bootstrap-data";
@@ -107,12 +107,16 @@ export function requireServerWithout(
   return reason;
 }
 
+export function runsRelease(): boolean {
+  return readBootstrapSync().server.version.kind === "release";
+}
+
 const DEVELOPMENT_BUILD_REASON = "this server is a development build, which names no release";
 
 // Gate for a lane pinning what the CLI derives from the server's release number, which only a
 // release has.
 export function requireRelease(lane: string): string | null {
-  if (readBootstrapSync().server.version.kind === "release") {
+  if (runsRelease()) {
     return null;
   }
   recordGateSkip(lane, DEVELOPMENT_BUILD_REASON);
@@ -149,6 +153,12 @@ export function requireOAuthServer(lane: string): string | null {
 // suite pinning a live refusal can pick the generation's exact message by its reason.
 export function requirementFailure(required: readonly FeatureName[]): RequirementFailure | null {
   return checkFeatures(required, resolveServerProfile());
+}
+
+// How the client refuses a request naming a remote-sync worktree on this stack, or `null` when the
+// stack has worktrees.
+export function worktreeRefusal(): RequirementFailure | null {
+  return worktreeFailure(resolveServerProfile());
 }
 
 // The exact question the client asks of a fresh probe to explain a refusal or to check a parameter. It logs nothing: a

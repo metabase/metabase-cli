@@ -5,7 +5,8 @@ import { parseJson } from "@metabase/client/json";
 
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import type { RunCliResult } from "./run-cli";
-import { serverHas } from "./server-gate";
+import { SEEDED } from "./seed/seeded";
+import { runsRelease, serverHas } from "./server-gate";
 
 export const EMPTY_TEST_LIST = {
   data: [],
@@ -42,6 +43,19 @@ export function neverRunReadKeys(type: DataTestType): object {
   }
   return { last_run: null, can_run: true };
 }
+
+// 66.1 to 66.3.1 leave out keys that later servers send, a difference inside one major that no
+// feature tells apart. A release may therefore leave such a key out, and a development build may not.
+// `toEqual` reads `undefined` as absent.
+export function whenSent(sent: unknown, expected: unknown): unknown {
+  return sent === undefined && runsRelease() ? undefined : expected;
+}
+
+export const ORDERS_SUBJECT_TABLE = {
+  id: SEEDED.tables.orders,
+  db_id: SEEDED.warehouseDbId,
+  schema: "public",
+};
 
 type Mb = (args: string[], stdin?: string) => Promise<RunCliResult>;
 

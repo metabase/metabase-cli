@@ -33,13 +33,14 @@ interface SqlSource {
   kind: "sql";
   databaseId: number;
   input: SqlOrigin;
+  stdinHoldsApiKey: boolean;
 }
 
 export type QuerySource = BodySource | SqlSource;
 
 type QuerySourceArgs = FlagValues<typeof bodyInputFlags & typeof sqlSourceFlags>;
 
-export function resolveQuerySource(args: QuerySourceArgs): QuerySource {
+export function resolveQuerySource(args: QuerySourceArgs, stdinHoldsApiKey: boolean): QuerySource {
   const dbId = args["db-id"];
   if (dbId === undefined) {
     if (args.sql !== undefined) {
@@ -54,6 +55,7 @@ export function resolveQuerySource(args: QuerySourceArgs): QuerySource {
         flag: args.body,
         file: args.file,
         missingInputMessage: MISSING_QUERY_INPUT_MESSAGE,
+        stdinHoldsApiKey,
       },
     };
   }
@@ -68,7 +70,7 @@ export function resolveQuerySource(args: QuerySourceArgs): QuerySource {
     throw multipleSourcesError("SQL", [SQL_FLAG, FILE_FLAG]);
   }
   const databaseId = parseId(dbId, DB_ID_FLAG);
-  return { kind: "sql", databaseId, input: sqlInput(args.sql, file) };
+  return { kind: "sql", databaseId, input: sqlInput(args.sql, file), stdinHoldsApiKey };
 }
 
 function sqlInput(sql: string | undefined, file: string | null): SqlOrigin {
