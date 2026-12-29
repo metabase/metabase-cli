@@ -11,6 +11,7 @@ To use the CLI, read the [Metabase CLI docs](https://www.metabase.com/docs/lates
 ## Packages
 
 - [`packages/client`](packages/client/README.md): `@metabase/client`, the Metabase API client that the CLI is built on.
+- [`packages/data-app`](packages/data-app/README.md): `@metabase/data-app`, the logic that works on a data app's files.
 - `packages/cli`: `@metabase/cli`, the `mb` binary.
 - [`packages/env`](packages/env/README.md): `@metabase/env`, whose `mb-env` boots a throwaway local Metabase.
 

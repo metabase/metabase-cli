@@ -1,4 +1,4 @@
-import { parse, stringify, YAMLParseError } from "yaml";
+import { parse, YAMLParseError } from "yaml";
 import type { ZodType } from "zod";
 
 import { ConfigError, errorMessage, ValidationError } from "@metabase/client/errors";
@@ -74,8 +74,4 @@ export function parseMetabaseYaml(input: string, source: string): unknown {
       zodIssues: [],
     });
   }
-}
-
-export function stringifyYaml(value: unknown): string {
-  return stringify(value, { lineWidth: 0 });
 }

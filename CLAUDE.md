@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Metabase CLI and the `@metabase/client` package it is built on. TypeScript ESM. citty + native `fetch` + Zod + @clack/prompts. oxlint + oxfmt. vitest. tsdown.
+Metabase CLI and the `@metabase/client` and `@metabase/data-app` packages it is built on. TypeScript ESM. citty + native `fetch` + Zod + @clack/prompts. oxlint + oxfmt. vitest. tsdown.
 
 This file is rules only. Architecture and rationale live in `docs/architecture.md`; workflows live in the skills under `.claude/skills/`.
 
@@ -24,18 +24,20 @@ This file is rules only. Architecture and rationale live in `docs/architecture.m
 - No big inline expressions. Split into semantically-named locals; flatten ternary chains with early returns or a lookup.
 - Prefer the simplest realistic expression. No ceremony — repeated `override readonly`, generic gymnastics, intermediate abstract classes — where a plain field or early return is clearer.
 - When a new helper subsumes an older narrower one, delete the older one in the same change.
-- An `export` in `packages/cli` needs an importer outside its own file; a `*.test.ts` importer counts. The CLI ships as a bundled binary with no `exports`/`main`/`types`, so a symbol nothing imports is exported for nobody. `packages/client` is exempt — its `exports` map makes any named module public surface.
+- An `export` in `packages/cli` needs an importer outside its own file; a `*.test.ts` importer counts. The CLI ships as a bundled binary with no `exports`/`main`/`types`, so a symbol nothing imports is exported for nobody. `packages/client` and `packages/data-app` are exempt — their `exports` maps make any named module public surface.
 - Never fake green. No `oxlint-disable`, no `@ts-expect-error`, no `.skip`/`.todo` on a test that used to run, no weakening an assertion to match wrong output, no silently narrowing scope. If it can't pass honestly, stop and report the blocker.
 
 ## Layout
 
-| Path              | What                                                                                                                                                                   |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/client` | Publishable Metabase API client: Zod `domain/` schemas, `resources/` methods, `http/` boundary, OAuth, `version/` (server profile, feature rules, method requirements) |
-| `packages/cli`    | Publishable CLI: `commands/` (shell only), `core/` (pure logic), `output/` (presentation), `runtime/` (platform glue)                                                  |
-| `tests/e2e`       | Built-binary tier against a live Metabase                                                                                                                              |
+| Path                | What                                                                                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/client`   | Publishable Metabase API client: Zod `domain/` schemas, `resources/` methods, `http/` boundary, OAuth, `version/` (server profile, feature rules, method requirements) |
+| `packages/data-app` | Publishable logic for a data app's files, which the CLI runs on and other applications install                                                                         |
+| `packages/cli`      | Publishable CLI: `commands/` (shell only), `core/` (pure logic), `output/` (presentation), `runtime/` (platform glue)                                                  |
+| `tests/e2e`         | Built-binary tier against a live Metabase                                                                                                                              |
 
 - Nothing in `packages/client` may import from `packages/cli`, touch `process`, or mutate process-global state. Its dependency budget is `zod` (peer) + `node:` builtins.
+- Nothing in `packages/data-app` may import from `packages/cli`. Its dependency budget is `yaml`, `zod` and `@metabase/client` (peers) + `node:` builtins. Its build leaves `@metabase/client` external, and the CLI's build inlines both packages.
 - Within `packages/client`, only `client.ts` and `resources/` may import from `resources/`. The CLI may `import type` from the resource subpaths the `exports` map publishes.
 - `JSON.parse` only in `json.ts`. `fetch` only in `http/` (plus `packages/cli/src/core/npm-registry.ts`, which is not a Metabase endpoint). `new URL(` only in `url.ts` and `http/`. Within `packages/client`, a `setTimeout` wait loop only in `poll.ts` and `http/retry.ts`; in `packages/cli`, a hand-rolled one nowhere — wait on `node:timers/promises`.
 - `process.exit` only in the CLI entry; `process.stdout.write` only in `output/`; `child_process` only in `runtime/process.ts`. `src/output/` must not import the HTTP layer — reach for `@metabase/client/errors`.

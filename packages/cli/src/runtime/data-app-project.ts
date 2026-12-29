@@ -13,11 +13,12 @@ import {
 } from "@metabase/client/domain/data-app";
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
+import { type ParsedEntityFile, parseEntity, readEntities } from "@metabase/data-app/entities";
+import { parseYaml, parseYamlResult } from "@metabase/data-app/yaml";
 
 import { CodedConfigError } from "./coded-config-error";
-import { CURRENT_DIR, type ParsedEntityFile, parseEntity, readEntities } from "./entity-files";
+import { CURRENT_DIR } from "./entity-files";
 import { ProcessNotFoundError, runProcess } from "./process";
-import { parseYaml, parseYamlResult } from "./yaml";
 
 const PackageManifest = z.object({}).loose();
 

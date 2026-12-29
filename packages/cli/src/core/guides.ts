@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import { ConfigError } from "@metabase/client/errors";
+import { parseYaml } from "@metabase/data-app/yaml";
 
-import { parseYaml } from "../runtime/yaml";
 import { readMarkdownLines, splitFrontmatter, type MarkdownLine } from "./markdown";
 
 // The guides' source, which only the script that writes the pages and its tests read: the CLI

@@ -13,9 +13,9 @@ import {
 import type { RequirementFailure } from "@metabase/client/version/capability-error";
 import type { ServerProfile } from "@metabase/client/version/profile";
 import { checkFeatures } from "@metabase/client/version/requirement-check";
+import { parseYaml } from "@metabase/data-app/yaml";
 
 import { parseCsv } from "../runtime/csv";
-import { parseYaml } from "../runtime/yaml";
 import { ENV_SKILLS_DIR, readEnv } from "./env";
 import { readMarkdownLines, splitFrontmatter, type MarkdownLine } from "./markdown";
 

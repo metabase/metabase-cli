@@ -2,7 +2,7 @@ import { defineConfig } from "tsdown";
 
 export default defineConfig({
   entry: ["src/cli.ts"],
-  noExternal: ["@metabase/client"],
+  noExternal: ["@metabase/client", "@metabase/data-app"],
   format: "esm",
   clean: true,
   shims: true,

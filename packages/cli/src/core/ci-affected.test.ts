@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { InternalError, ValidationError } from "@metabase/client/errors";
+import { parseYaml } from "@metabase/data-app/yaml";
 
-import { parseYaml } from "../runtime/yaml";
 import {
   type AffectedEntity,
   type ClassifiedChange,

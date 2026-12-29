@@ -24,7 +24,7 @@ Read both before forming any judgment. All other rules required for this review 
 
 ## Project layering (memorize)
 
-A bun workspace with three packages, `packages/client`, `packages/cli` and `packages/env`, which `docs/architecture.md` describes. The e2e tier lives at the repo root under `tests/e2e/` and drives the built binary; unit tests sit beside their source under `packages/<p>/src/**/*.test.ts`.
+A bun workspace with four packages, `packages/client`, `packages/data-app`, `packages/cli` and `packages/env`, which `docs/architecture.md` describes. The e2e tier lives at the repo root under `tests/e2e/` and drives the built binary; unit tests sit beside their source under `packages/<p>/src/**/*.test.ts`.
 
 ```
 packages/client/src/
@@ -60,7 +60,7 @@ packages/cli/src/
     core/npm-registry.ts    the upgrade check's dist-tags lookup — the CLI's only fetch()
     core/system-ca.ts       trustSystemCa — the only node:tls in the repo, a CLI prerogative
   output/                   presentation; takes typed values; renders text or JSON
-  runtime/                  platform glue: stdin, csv, yaml, citty helpers
+  runtime/                  platform glue: stdin, csv, citty helpers
 ```
 
 Allowed import direction — the package boundary first, then within each package:
@@ -69,10 +69,10 @@ Allowed import direction — the package boundary first, then within each packag
 - The client's dependency budget is `zod` + `node:` builtins. Root devDependencies hoist, so the resolver will not reject a third dependency — a production client file importing anything else is FAIL even though it type-checks.
 - `domain/*` imports only `zod`, sibling `domain/*` files and — for a reader that selects a wire schema by generation (`<resource><Endpoint>Schema(features)`) — `import type { Features } from "../version/features"`. A value import from `version/`, or anything else from elsewhere in either package, is FAIL.
 - `resources/*` is imported by `client.ts` and by sibling `resources/*` files, and by nothing else. A `domain/`, `http/`, `auth/` or `version/` file importing a resource is FAIL — the direction runs one way, and the permitted importers are an allowlist, so a directory added later is not exempt for having arrived after the rule.
-- `commands/*` may import `core/*`, `output/*`, `runtime/*`, and any `@metabase/client/*` path.
-- `core/*` may import `runtime/*` and `@metabase/client/*`. Never `commands/`, never `output/`.
+- `commands/*` may import `core/*`, `output/*`, `runtime/*`, and any `@metabase/client/*` or `@metabase/data-app/*` path.
+- `core/*` may import `runtime/*`, `@metabase/client/*` and `@metabase/data-app/*`. Never `commands/`, never `output/`.
 - `output/*` may import `runtime/*`, `core/*` except `core/auth/`, and `@metabase/client/*` **except `@metabase/client/http/`** — presentation consumes the error taxonomy from `@metabase/client/errors`, not the HTTP boundary. Never `commands/`.
-- `runtime/*` may import `@metabase/client/*` (typed errors are the project's pattern: `runtime/body.ts` uses `parseJson` and `ConfigError`, `runtime/yaml.ts` uses `ValidationError`). It must not import from `commands/`, `core/`, or `output/`.
+- `runtime/*` may import `@metabase/client/*` (typed errors are the project's pattern: `runtime/body.ts` uses `parseJson` and `ConfigError`) and `@metabase/data-app/*`. It must not import from `commands/`, `core/`, or `output/`.
 
 ## Domain-file contract
 
@@ -110,7 +110,7 @@ A new or changed method comes with its wire test in `packages/client/src/resourc
 
 ## Version contract
 
-`packages/client/src/version/features.ts` is the only production file that compares a Metabase major (`major-comparison-guard.test.ts` scans both packages); `profile.ts` places a version and `tag.ts` parses one. A `.major` comparison or a literal major used as a decision anywhere else is FAIL. Feature names describe a behaviour (`transformTargetTableId`), never a version (`transformV61Shape` is FAIL), and every version-gated rule must flip somewhere inside `KNOWN_RANGE` — `features.test.ts` enforces it, so a diff that raises `KNOWN_RANGE.min` without deleting the rules that went constant is FAIL.
+`packages/client/src/version/features.ts` is the only production file that compares a Metabase major (`major-comparison-guard.test.ts` scans the client, data-app and CLI packages); `profile.ts` places a version and `tag.ts` parses one. A `.major` comparison or a literal major used as a decision anywhere else is FAIL. Feature names describe a behaviour (`transformTargetTableId`), never a version (`transformV61Shape` is FAIL), and every version-gated rule must flip somewhere inside `KNOWN_RANGE` — `features.test.ts` enforces it, so a diff that raises `KNOWN_RANGE.min` without deleting the rules that went constant is FAIL.
 
 Every method in `resources/*.ts` has a matching `METHOD_REQUIREMENTS` entry under its own namespace, strictest feature first (`requirements.test.ts`). A gated method not exported through exactly one of the resource's `explain`, `explainWalk`, `refuse` or `refuseAfterReading` (`explainer(transport, "<ns>")`) is FAIL (`explain-guard.test.ts`). A method refusing before the wire is FAIL unless the refusal guards a parameter an unsupporting server would drop or rewrite without a word, asked through `transport.requireFeatures` or a value check on `transport.preflightServer()` whose refusal is thrown through `transport.refuseBeforeSending` (a refusal thrown directly, or a value check reading `verifiedServer`, is FAIL: the caller could not skip it), or the method is one whose every call such a server would answer wrongly without a word, exported through `refuse` and ending in optional `RequestOptions`, or through `refuseAfterReading` with a reader when it answers from a setting the session properties carry (a `refuse`-wrapped method that reads the session properties itself pays a second request); either way with a comment saying what the server would do; a parameter the server rejects belongs in `explain`'s parameter callback, with the request fields it travels in. A method that chooses what to send from `transport.server()`'s `features` is FAIL — that profile may be a stale cache; send what every server accepts, or decide against `verifiedServer`. A method without an entry, or a command under `packages/cli/src/commands/` declaring `requires` that differs from the `client.<ns>.<method>(` calls in its body (`requires-guard.test.ts`), is FAIL. A `defineMetabaseCommand` declaring a version floor or a token feature is FAIL — the features are derived from `requires`, never declared.
 
@@ -118,7 +118,7 @@ Version-driven drift is a `<Resource>WireV<N>` schema plus a converter, selected
 
 ## Forbidden patterns and their permitted homes
 
-CLAUDE.md declares these as a **separate policy per package**, applied to production source only (`*.test.ts` files are exempt). A pattern's permitted home in one package says nothing about the other: `JSON.parse` has a home in the client and none in the CLI, `fetch` has a home in each but at different paths. The e2e-side restrictions below are part of this review too.
+CLAUDE.md declares these as a **separate policy per package**, applied to production source only (`*.test.ts` files are exempt). A pattern's permitted home in one package says nothing about the others: `JSON.parse` has a home in the client and none in the CLI, `fetch` has a home in each but at different paths. The e2e-side restrictions below are part of this review too.
 
 ### The client — every file under `packages/client/src/`
 
@@ -136,6 +136,19 @@ CLAUDE.md declares these as a **separate policy per package**, applied to produc
 | a `.ts` extension in an import specifier                                                       | nowhere                                 |
 | any dependency beyond `zod` and `node:` builtins                                               | nowhere                                 |
 | an import resolving into `packages/cli`                                                        | nowhere                                 |
+
+### The data app package — every file under `packages/data-app/src/`
+
+| Pattern                                                                      | Permitted only in                           |
+| ---------------------------------------------------------------------------- | ------------------------------------------- |
+| `fs`, `fs/promises`, `node:fs`, `node:fs/promises`                           | `entities.ts`                               |
+| `JSON.parse(`                                                                | nowhere                                     |
+| `child_process`, `node:child_process`                                        | nowhere — the caller runs a command         |
+| `process.exit(`, `process.stdout.write`, `process.stderr.write`              | nowhere                                     |
+| bare `fetch(`, `globalThis.fetch`, `new URL(`                                | nowhere — a request goes through the client |
+| a `.ts` extension in an import specifier                                     | nowhere                                     |
+| any dependency beyond `yaml`, `zod`, `@metabase/client` and `node:` builtins | nowhere                                     |
+| an import resolving into `packages/cli`                                      | nowhere                                     |
 
 ### The CLI — every file under `packages/cli/src/`
 
@@ -161,7 +174,7 @@ The last two are **absolute**: neither has a sanctioned home anywhere in the CLI
 
 What those two patterns bound is a path literal and a transport call, not every client function that can open a socket. `commands/auth/login.ts` calls `tryDiscoverMetadata` from `@metabase/client/http/oauth`, which fetches the OAuth discovery document before any credential exists and therefore before a client can be constructed; that one is sanctioned. A **second** such call from `commands/` is FAIL — the pattern rules cannot see it, so review is the only thing that can.
 
-Two rules bind both packages but come from elsewhere, so judge them repo-wide rather than per-package:
+Two rules bind every package but come from elsewhere, so judge them repo-wide rather than per-package:
 
 - `console.{log,warn,error,info,debug}` — forbidden everywhere, including `output/**` and `tests/`. `.oxlintrc.json` sets `no-console: error` with no overrides; write through `output/render.ts` instead.
 - Platform env vars (`XDG_CONFIG_HOME`, `APPDATA`, `npm_config_prefix`) are read where they are used — `core/paths.ts`, `core/install-method.ts`, `core/auth/temp-config-home.ts`. `readEnv` owns the `MB_`/`METABASE_` family only; do not flag the others.
@@ -221,7 +234,7 @@ For each axis below, output `PASS`, `FAIL`, or `UNKNOWN`. For every `FAIL` and `
 8. **Comment hygiene** — no WHAT-comments; no task/PR/issue/external-path references; no comments-as-history.
 9. **Imports / extensions** — no `from "...\.(ts|js)";`. Type-only imports use `import type`.
 10. **TS escape hatches** — no `// @ts-ignore`, `// @ts-nocheck`, `// @ts-expect-error` without paired `reason:` + `FIXME(date)`.
-11. **Reuse / supersession** — for each new helper, grep **both packages** for existing helpers covering the same intent; a CLI helper duplicating something the client already exports (`parseJson`, `pollUntil`, `paginatePages`, `errorMessage`, `normalizeUrl`) is the common case and is FAIL. A new helper that subsumes an older narrower one without deleting the old one is FAIL.
+11. **Reuse / supersession** — for each new helper, grep **every package** for existing helpers covering the same intent; a CLI helper duplicating something the client already exports (`parseJson`, `pollUntil`, `paginatePages`, `errorMessage`, `normalizeUrl`) is the common case and is FAIL. A new helper that subsumes an older narrower one without deleting the old one is FAIL.
 12. **Type drift** — a hand-written `interface`/`type` whose keys mirror an in-repo value's shape (could be `typeof X`, mapped over `keyof typeof X`, or a library generic like `ParsedArgs<typeof cmd.args>`) is FAIL. Hand-maintained parallel definitions drift silently.
 13. **Catch-all directories** — new files under `_shared/`, `_helpers/`, `_utils/`, `common/`, `lib/`, `misc/`, or any other bucket-name directory is FAIL. Files must be named by purpose.
 14. **Test quality** — assertions over a structure must be full (`toEqual(<full object>)` / `toEqual(<full array>)`) — single-property pokes when the whole object is observable is FAIL (e.g. a sequence of `expect(parsed.id).toBe(...)` / `expect(parsed.name).toBe(...)` after `parseJson` collapses to one `toEqual({...})`). Redundant assertions (e.g. asserting `.length` before `toEqual` of the array) is FAIL. Error assertions that check only the type or only the message — never both — is FAIL. Fixture fields that no test reads (and are not structurally required to satisfy a type) is FAIL.
@@ -230,7 +243,7 @@ For each axis below, output `PASS`, `FAIL`, or `UNKNOWN`. For every `FAIL` and `
     - **e2e stderr:** the harness is never a TTY, so the CLI writes a JSON error envelope to stderr. `expect(<r>.stderr).toBe("<message>")` can never match and is FAIL — stderr carries the envelope plus any leading `warn()` lines. Assert through `cliErrorMessage(<r>.stderr)` from `tests/e2e/cli-error.ts`. A raw `expect(<r>.stderr).toContain(...)` is acceptable for a plain substring, but is FAIL when the expected message contains a quote, backslash, or newline — the envelope JSON-escapes those, so the raw substring is absent and only `cliErrorMessage` sees the real text.
 15. **Docs** — load the `write-docs` skill and judge the diff against it. The build refuses a command the CLI would refuse in a guide, and a version written by hand as `v63`, `Metabase 63` or "version 63" in a command's text; `bun run check` also refuses such a command in an example and a link that doesn't resolve; no copy of the pages is committed, so this axis judges the rest. FAIL: a change to what a command does (its output, exit codes, refusals, or a flag's meaning) without the matching change to its text; text in a place that doesn't own it, per that skill's table, which includes a guide that repeats a command's page and text about using the CLI, beyond the install command, added to the root `README.md`; a version written by hand into a command's text in a form the build lets through (`63+`, "66 and newer"); a committed copy of the pages, or a hand-written page outside `packages/cli/guides/`; a flag set spread into many commands but left out of `SHARED_FLAG_SETS` (`packages/cli/src/commands/flags.ts`), whose flags then print on every command instead of once on the index; an output or list flag added to or removed from `GLOBAL_FLAG_ARGS` (`packages/cli/src/commands/global-flags.ts`) without the matching change to `packages/cli/guides/output.md`; a change to a root script (`bun run check`, the `e2e:*` family) without the matching change to the root `README.md`; a `packages/cli/README.md` that grows past a pointer for the npm page. `packages/client/README.md` is the client's own reference, governed by the barrel exports in `packages/client/src/index.ts` and the `domain/` pair contract — adding, removing, or renaming a barrel export, or changing a documented `<Resource>`/`<Resource>Compact` sample so it diverges from the schema, without updating it is FAIL.
 16. **Fail-fast boundaries** — boundary code (JSON parsing, file I/O, HTTP response handling, stdin reads) must throw or return a typed error on malformed input. Diff that introduces silent coercion to `{}`/`[]`/`""`, `?? ""`/`?? 0`/`?? []`/`?? {}` to satisfy a type when the real meaning is "absent" or "error", empty `catch {}` blocks, or `try`/`catch` that swallows the error and returns a default — is FAIL. Quote the offending site.
-17. **Magic literals** — diff introduces a numeric or string literal that already appears elsewhere in the repo without a shared constant (timeouts, byte caps, exit codes, profile names, account identifiers, file modes). Grep both packages for the literal before deciding; one occurrence is fine, two without a constant is FAIL.
+17. **Magic literals** — diff introduces a numeric or string literal that already appears elsewhere in the repo without a shared constant (timeouts, byte caps, exit codes, profile names, account identifiers, file modes). Grep every package for the literal before deciding; one occurrence is fine, two without a constant is FAIL.
 18. **Boolean traps** — diff adds a function with 2+ boolean parameters, or a call site with 2+ positional boolean arguments where intent is non-obvious from the call. Use a named-options object or split functions. FAIL.
 19. **Type-guard validity** — a function declared `(value): value is T` must validate the property that distinguishes `T`. `instanceof Error` narrowing to a more specific error subtype, or any guard whose body cannot rule out a non-`T` input, is a hidden cast and FAIL.
 20. **Eloquence** — diff introduces ceremony that has no real-world counterpart. Stacked `override readonly` chains where a plain assignment would do, intermediate abstract classes that exist solely to deduplicate four lines, generic parameters that don't earn their complexity, option-bag wrappers around single-arg calls — FAIL. The test: would two engineers writing this from scratch both reach for this pattern? If no, it's overengineered. Quote the offending construct and a simpler alternative.
