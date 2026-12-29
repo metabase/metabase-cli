@@ -4,7 +4,6 @@ import { CardCompact } from "@metabase/client/domain/card";
 import { DataApp } from "@metabase/client/domain/data-app";
 import { DataTestCompact } from "@metabase/client/domain/data-test";
 import { parseJson } from "@metabase/client/json";
-import { pollUntil } from "@metabase/client/poll";
 import type { z } from "zod";
 
 import { TestCoverageEnvelope } from "../../packages/cli/src/commands/test/coverage";
@@ -12,6 +11,7 @@ import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { runCliAsAdmin, type RunCliResult } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
 import { requireSeeded, requireServer } from "./server-gate";
+import { waitFor } from "./wait-for";
 
 const LANE = "test › coverage";
 
@@ -106,7 +106,8 @@ describe.skipIf(skipReason !== null)("test coverage e2e", () => {
     };
 
     const appRoot = `data-app:${app.id}`;
-    const before = await pollUntil(
+    const before = await waitFor(
+      `the dependency analysis to put card ${card.id} in data app ${slug}'s coverage`,
       () => coverage(appRoot),
       (report) => report.data.length > 0,
       ANALYSIS_POLL,
