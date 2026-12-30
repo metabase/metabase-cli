@@ -12,6 +12,7 @@ const packageSources = {
   alias: [
     { find: /^@metabase\/client$/, replacement: `${CLIENT_SRC}/index.ts` },
     { find: /^@metabase\/client\//, replacement: `${CLIENT_SRC}/` },
+    { find: /^@metabase\/data-app$/, replacement: `${DATA_APP_SRC}/index.ts` },
     { find: /^@metabase\/data-app\//, replacement: `${DATA_APP_SRC}/` },
   ],
 };

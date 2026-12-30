@@ -2,16 +2,14 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { dataAppPaths } from "@metabase/data-app";
+import { ignoreLocalEnv, scaffoldDataApp } from "@metabase/data-app/node";
+
 import type { ResourceView } from "../../output/view";
 import { EMBEDDING_SDK_PACKAGE } from "../../core/embedding-sdk";
 import { findSkillByName, loadAllSkills } from "../../core/skills";
 import { renderSummary } from "../../output/render";
-import {
-  dataAppDir,
-  ignoreLocalEnv,
-  scaffoldDataAppProject,
-  writeDataAppManifest,
-} from "../../runtime/data-app-project";
+import { CURRENT_DIR } from "../../runtime/entity-files";
 import { outputFlags } from "../flags";
 import { nanoId } from "../nano-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -41,11 +39,16 @@ export default defineMetabaseCommand({
   examples: ["mb data-app scaffold sales-overview"],
   async run({ args, ctx }) {
     const slug = parseSlug(args.slug);
-    const dir = dataAppDir(slug);
+    const dir = join(CURRENT_DIR, dataAppPaths(slug).dir);
     const templateDir = join(findSkillByName(loadAllSkills(), TEMPLATE_SKILL).dir, TEMPLATE_DIR);
-    await scaffoldDataAppProject({ dir, templateDir });
-    await writeDataAppManifest({ slug, entityId: nanoId(), collectionEntityId: nanoId() });
-    await ignoreLocalEnv(".gitignore");
+    await scaffoldDataApp({
+      root: CURRENT_DIR,
+      slug,
+      templateDir,
+      entityId: nanoId(),
+      collectionEntityId: nanoId(),
+    });
+    await ignoreLocalEnv(CURRENT_DIR);
     renderSummary({ dir }, scaffoldResultView, `Scaffolded data app ${slug} in ${dir}.`, ctx);
   },
 });

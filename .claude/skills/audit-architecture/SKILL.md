@@ -45,10 +45,10 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 >
 > **Within `packages/cli/src/`:**
 >
-> - `commands/**` may import from any other CLI location and any `@metabase/client/*` or `@metabase/data-app/*` path. It reaches Metabase only as `client.<resource>.<method>(…)` — a command naming an `/api/…` path literal or calling `requestParsed` / `requestRaw` / `requestStream` / `paginatePages` is a violation. Both rules are absolute and admit no exception, so report every offending file. Report separately any command that reaches the network by another name: `commands/auth/login.ts`'s `tryDiscoverMetadata` is the one sanctioned case, and no pattern rule can see a second one.
-> - `core/**` may import from `runtime/**`, other `core/**`, `@metabase/client/*` and `@metabase/data-app/*`. Never from `commands/` or `output/`.
+> - `commands/**` may import from any other CLI location and any `@metabase/client/*` or `@metabase/data-app` path. It reaches Metabase only as `client.<resource>.<method>(…)` — a command naming an `/api/…` path literal or calling `requestParsed` / `requestRaw` / `requestStream` / `paginatePages` is a violation. Both rules are absolute and admit no exception, so report every offending file. Report separately any command that reaches the network by another name: `commands/auth/login.ts`'s `tryDiscoverMetadata` is the one sanctioned case, and no pattern rule can see a second one.
+> - `core/**` may import from `runtime/**`, other `core/**`, `@metabase/client/*` and `@metabase/data-app`. Never from `commands/` or `output/`.
 > - `output/**` may import from `runtime/**`, `core/**` except `core/auth/`, and any `@metabase/client` path **except `@metabase/client/http`** and anything beneath it (presentation consumes the error taxonomy from `@metabase/client/errors`, never the HTTP boundary). Never from `commands/`.
-> - `runtime/**` may import from `@metabase/client/*` (typed errors are the project's pattern: `runtime/body.ts` uses `parseJson` and `ConfigError`) and `@metabase/data-app/*`. It must not import from `commands/`, `core/`, or `output/`.
+> - `runtime/**` may import from `@metabase/client/*` (typed errors are the project's pattern: `runtime/body.ts` uses `parseJson` and `ConfigError`) and `@metabase/data-app`. It must not import from `commands/`, `core/`, or `output/`.
 >
 > For every violation, report `path:line: <import-stmt> — violates <rule>`. If zero violations, output the single line `(clean)`.
 
@@ -95,8 +95,8 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 >
 > | Pattern                                                         | Allowed only in                             |
 > | --------------------------------------------------------------- | ------------------------------------------- |
-> | `fs`, `fs/promises`, `node:fs`, `node:fs/promises`              | `entities.ts`                               |
-> | `JSON.parse(`                                                   | nowhere                                     |
+> | `fs`, `fs/promises`, `node:fs`, `node:fs/promises`              | `entities.ts`, `node.ts`                    |
+> | `JSON.parse(`                                                   | `json.ts`                                   |
 > | `child_process`, `node:child_process`                           | nowhere — the caller runs a command         |
 > | `process.exit(`, `process.stdout.write`, `process.stderr.write` | nowhere                                     |
 > | bare `fetch(`, `globalThis.fetch`, `new URL(`                   | nowhere — a request goes through the client |

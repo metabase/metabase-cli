@@ -6,9 +6,11 @@ Why the repo is shaped the way it is. The binding rules are in `CLAUDE.md`; this
 
 A bun workspace. `packages/client` (`@metabase/client`) is the Metabase API client — Zod domain schemas, the HTTP boundary, the OAuth protocol and login flow, the server version model. `packages/data-app` (`@metabase/data-app`) works on a data app's files, for the CLI and for applications that install it. `packages/cli` (`@metabase/cli`) is the publishable CLI built on both. `packages/env` (`@metabase/env`) is `mb-env`, which boots a throwaway local Metabase and inlines the client as the CLI does.
 
-The CLI consumes the client as `@metabase/client/<path>` and the data app package as `@metabase/data-app/<path>`, and inlines both at build time through tsdown's `noExternal`, so nothing under the CLI's `dist/` names either package. That is why the CLI's manifest never lists them under `dependencies`, and why the packages release independently: the published CLI carries its own copy of each rather than resolving the published one.
+The CLI consumes the client as `@metabase/client/<path>` and the data app package as `@metabase/data-app` and `@metabase/data-app/<path>`, and inlines both at build time through tsdown's `noExternal`, so nothing under the CLI's `dist/` names either package. That is why the CLI's manifest never lists them under `dependencies`, and why the packages release independently: the published CLI carries its own copy of each rather than resolving the published one.
 
-`@metabase/data-app` inlines nothing. Its `dist/` imports the client, a **peer** dependency, so the errors it throws are instances of the consumer's own classes. The peer range is written out rather than as `workspace:*`, which `npm publish` would ship as it is.
+`@metabase/data-app` inlines nothing. Its `dist/` imports the client, an **optional peer** dependency, so the errors it throws are instances of the consumer's own classes and a consumer that uses no entry reaching the client installs none. The peer range is written out rather than as `workspace:*`, which `npm publish` would ship as it is.
+
+The main entry of `@metabase/data-app` takes file contents and returns the files to write, with no `node:` import and no `@metabase/client` one but types, so an application that writes through its own guards can run it, and one without the client can install the package and use this entry. An application that has the client needs a version in the peer range, because npm refuses the install otherwise. An override in `.oxlintrc.json` holds that. `@metabase/data-app/node` writes to disk, and each of its functions takes the repository's root, because a server has many checkouts and one current directory.
 
 `zod` is a **peer** dependency of the client, not a normal one. The client's public API is Zod schemas, so the consumer's zod instance is part of the contract — shipping our own copy would hand embedders two incompatible `ZodType` identities.
 
@@ -22,7 +24,7 @@ The root `README.md` covers work on the CLI only; how to use it is on the Metaba
 
 `packages/data-app` derives its entries from its own `exports` map the same way, with no wildcard.
 
-Nothing in this workspace compiles that output. The root `tsconfig.json`'s `paths` sends `@metabase/client/<path>` to `packages/client/src/<path>`, and `@metabase/data-app/<path>` to `packages/data-app/src/<path>`, for the type-checker, for bun, and for the rolldown pass behind the tsdown builds; `vitest.workspace.ts` carries the same mapping as a `resolve.alias`.
+Nothing in this workspace compiles that output. The root `tsconfig.json`'s `paths` sends `@metabase/client/<path>` to `packages/client/src/<path>`, `@metabase/data-app/<path>` to `packages/data-app/src/<path>`, and each bare name to that package's `src/index`, for the type-checker, for bun, and for the rolldown pass behind the tsdown builds; `vitest.workspace.ts` carries the same mapping as a `resolve.alias`.
 
 **A tool that consults neither resolves the export map and reads `dist`, which is stale the moment anyone edits the source.** Give a new tool the mapping when you add it — with `dist` present, a lost mapping fails silently rather than loudly.
 

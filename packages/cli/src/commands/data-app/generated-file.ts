@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { DataAppGeneratedFile, DataAppGeneratedFiles } from "@metabase/client/domain/data-app";
 import { chainRequestFailure, HttpError } from "@metabase/client/http/errors";
+import { dataAppPaths } from "@metabase/data-app";
 
 import { renderSummary } from "../../output/render";
 import type { RenderOptions } from "../../output/types";
@@ -11,7 +12,6 @@ import type { ResourceView } from "../../output/view";
 import {
   DATA_APP_CONTENT,
   type DataAppContentModel,
-  dataAppDir,
   writeDataAppCollectionFiles,
   writeProjectFile,
 } from "../../runtime/data-app-project";
@@ -30,7 +30,7 @@ export async function writeGeneratedFile(
   file: DataAppGeneratedFile,
   opts: RenderOptions,
 ): Promise<void> {
-  const path = join(dataAppDir(slug), file.path);
+  const path = join(dataAppPaths(slug).dir, file.path);
   await writeProjectFile(path, file.contents);
   renderSummary({ path }, generatedFileResultView, `Wrote ${path}.`, opts);
 }
