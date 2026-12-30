@@ -1,0 +1,42 @@
+{
+  "name": "@metabase/data-app",
+  "version": "0.1.0",
+  "description": "The files of a Metabase data app",
+  "license": "AGPL-3.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metabase/metabase-cli.git",
+    "directory": "packages/data-app"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./entities": "./dist/entities.js",
+    "./yaml": "./dist/yaml.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepack": "tsdown",
+    "prepublishOnly": "tsdown && publint"
+  },
+  "dependencies": {
+    "yaml": "^2.8.4"
+  },
+  "devDependencies": {
+    "@metabase/client": "workspace:*"
+  },
+  "peerDependencies": {
+    "@metabase/client": ">=0.19.0 <1.0.0",
+    "zod": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=20.3"
+  }
+}

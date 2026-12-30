@@ -1,4 +1,5 @@
 import { InternalError, ValidationError } from "@metabase/client/errors";
+import { parseMetabaseYaml } from "@metabase/data-app/yaml";
 
 import {
   type ClassifiedChange,
@@ -31,7 +32,6 @@ import {
   resolveCommit,
   statusPorcelain,
 } from "../../runtime/git";
-import { parseMetabaseYaml } from "../../runtime/yaml";
 
 // A pathspec `*` also matches `/`, so each covers every depth; isContentPath narrows the hits.
 // Planning needs only the fixtures the branch changed, never the unchanged ones at head.

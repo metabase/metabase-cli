@@ -487,7 +487,7 @@ bun run build
 bun run test:e2e tests/e2e/<r>.e2e.test.ts
 ```
 
-`bun run check` is the whole gate — typecheck, lint, format, then the unit tier: the resource wire tests above, plus every colocated `*.test.ts` in both packages.
+`bun run check` is the whole gate — typecheck, lint, format, then the unit tier: the resource wire tests above, plus every colocated `*.test.ts` in every package.
 
 If any step fails: fix and re-run, do not paper over. If you cannot run them in your environment, say so explicitly — do not claim "done."
 

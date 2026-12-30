@@ -6,7 +6,12 @@ import { describe, expect, it } from "vitest";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..", "..", "..", "..");
-const SOURCE_ROOTS = ["packages/client/src", "packages/cli/src", "tests/e2e"];
+const SOURCE_ROOTS = [
+  "packages/client/src",
+  "packages/data-app/src",
+  "packages/cli/src",
+  "tests/e2e",
+];
 
 // A parsed major on either side of a comparison, reached by property or already destructured.
 const COMPARISON = "(<=|>=|===|!==|<|>)";

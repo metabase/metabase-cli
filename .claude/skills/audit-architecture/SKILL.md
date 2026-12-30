@@ -24,16 +24,17 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 
 ## Subagent 1 — Layering, import direction & package boundary
 
-> Audit `packages/client/src/` and `packages/cli/src/` in the current repository for layering violations. Use ripgrep / file reads — read-only, no edits.
+> Audit `packages/client/src/`, `packages/data-app/src/` and `packages/cli/src/` in the current repository for layering violations. Use ripgrep / file reads — read-only, no edits.
 >
 > Skip `*.test.ts` files entirely — per CLAUDE.md, "Layering & boundary rules are declared per package and apply to production source only; `*.test.ts` files are exempt and may import across layers." Audit only production `.ts` files.
 >
-> This is a bun workspace: `packages/client` (`@metabase/client`) is the publishable Metabase API client, `packages/cli` (`@metabase/cli`) is the publishable CLI built on it.
+> This is a bun workspace: `packages/client` (`@metabase/client`) is the publishable Metabase API client, `packages/data-app` (`@metabase/data-app`) is the publishable logic for a data app's files, and `packages/cli` (`@metabase/cli`) is the publishable CLI built on both.
 >
 > **Package boundary (hardest rule):**
 >
 > - Nothing under `packages/client/src/**` may import from `packages/cli` — not by an `@metabase/cli` specifier, and not by a relative path that resolves outside the client's own src tree (`../../cli/src/...` reads as ordinary navigation but lands in the other package).
 > - The client's dependency budget is `zod` and `node:` builtins. Root devDependencies hoist, so any third-party import resolves at runtime — report every production client file importing a package outside that budget.
+> - Nothing under `packages/data-app/src/**` may import from `packages/cli`, by specifier or by relative path. Its dependency budget is `yaml`, `zod`, `@metabase/client/<path>` and `node:` builtins.
 > - `packages/cli/src/**` consumes the client by specifier: `@metabase/client/<path>` (e.g. `@metabase/client/domain/card`, `@metabase/client/json`, `@metabase/client/errors`). A relative path from the CLI into `packages/client/src/` is a violation.
 >
 > **Within `packages/client/src/`:**
@@ -44,10 +45,10 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 >
 > **Within `packages/cli/src/`:**
 >
-> - `commands/**` may import from any other CLI location and any `@metabase/client/*` path. It reaches Metabase only as `client.<resource>.<method>(…)` — a command naming an `/api/…` path literal or calling `requestParsed` / `requestRaw` / `requestStream` / `paginatePages` is a violation. Both rules are absolute and admit no exception, so report every offending file. Report separately any command that reaches the network by another name: `commands/auth/login.ts`'s `tryDiscoverMetadata` is the one sanctioned case, and no pattern rule can see a second one.
-> - `core/**` may import from `runtime/**`, other `core/**`, and `@metabase/client/*`. Never from `commands/` or `output/`.
+> - `commands/**` may import from any other CLI location and any `@metabase/client/*` or `@metabase/data-app/*` path. It reaches Metabase only as `client.<resource>.<method>(…)` — a command naming an `/api/…` path literal or calling `requestParsed` / `requestRaw` / `requestStream` / `paginatePages` is a violation. Both rules are absolute and admit no exception, so report every offending file. Report separately any command that reaches the network by another name: `commands/auth/login.ts`'s `tryDiscoverMetadata` is the one sanctioned case, and no pattern rule can see a second one.
+> - `core/**` may import from `runtime/**`, other `core/**`, `@metabase/client/*` and `@metabase/data-app/*`. Never from `commands/` or `output/`.
 > - `output/**` may import from `runtime/**`, `core/**` except `core/auth/`, and any `@metabase/client` path **except `@metabase/client/http`** and anything beneath it (presentation consumes the error taxonomy from `@metabase/client/errors`, never the HTTP boundary). Never from `commands/`.
-> - `runtime/**` may import from `@metabase/client/*` (typed errors are the project's pattern: `runtime/body.ts` uses `parseJson` and `ConfigError`, `runtime/yaml.ts` uses `ValidationError`). It must not import from `commands/`, `core/`, or `output/`.
+> - `runtime/**` may import from `@metabase/client/*` (typed errors are the project's pattern: `runtime/body.ts` uses `parseJson` and `ConfigError`) and `@metabase/data-app/*`. It must not import from `commands/`, `core/`, or `output/`.
 >
 > For every violation, report `path:line: <import-stmt> — violates <rule>`. If zero violations, output the single line `(clean)`.
 
@@ -55,7 +56,7 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 
 ## Subagent 2 — Type strictness
 
-> Audit `packages/client/src/`, `packages/cli/src/`, and `tests/` in the current repository for type-strictness violations. Read-only.
+> Audit `packages/client/src/`, `packages/data-app/src/`, `packages/cli/src/`, and `tests/` in the current repository for type-strictness violations. Read-only.
 >
 > Patterns to find:
 >
@@ -71,9 +72,9 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 
 ## Subagent 3 — Boundary & process discipline
 
-> Audit `packages/client/src/` and `packages/cli/src/` in the current repository for boundary violations. Read-only. Skip `*.test.ts` files entirely (production source only — tests are exempt).
+> Audit `packages/client/src/`, `packages/data-app/src/` and `packages/cli/src/` in the current repository for boundary violations. Read-only. Skip `*.test.ts` files entirely (production source only — tests are exempt).
 >
-> The permitted homes are declared **per package** in CLAUDE.md — a pattern's home in one package says nothing about the other. Judge each file against the table for the package it lives in. All paths below are relative to that package's `src/`.
+> The permitted homes are declared **per package** in CLAUDE.md — a pattern's home in one package says nothing about the others. Judge each file against the table for the package it lives in. All paths below are relative to that package's `src/`.
 >
 > The client — every file under `packages/client/src/`:
 >
@@ -89,6 +90,17 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 > | `fs`, `fs/promises`, `node:fs`, `node:fs/promises`                                             | nowhere — the client touches no files   |
 > | `child_process`, `node:child_process`                                                          | nowhere — the client spawns nothing     |
 > | an import specifier ending in `.ts`                                                            | nowhere — imports are extensionless     |
+>
+> The data app package — every file under `packages/data-app/src/`:
+>
+> | Pattern                                                         | Allowed only in                             |
+> | --------------------------------------------------------------- | ------------------------------------------- |
+> | `fs`, `fs/promises`, `node:fs`, `node:fs/promises`              | `entities.ts`                               |
+> | `JSON.parse(`                                                   | nowhere                                     |
+> | `child_process`, `node:child_process`                           | nowhere — the caller runs a command         |
+> | `process.exit(`, `process.stdout.write`, `process.stderr.write` | nowhere                                     |
+> | bare `fetch(`, `globalThis.fetch`, `new URL(`                   | nowhere — a request goes through the client |
+> | an import specifier ending in `.ts`                             | nowhere — imports are extensionless         |
 >
 > The CLI — every file under `packages/cli/src/`:
 >
@@ -110,7 +122,7 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 >
 > The last two are absolute: neither has a sanctioned home anywhere in the CLI. Report every offending file.
 >
-> Two rules bind both packages but come from elsewhere, so apply them repo-wide rather than per-package:
+> Two rules bind every package but come from elsewhere, so apply them repo-wide rather than per-package:
 >
 > - `console.{log,warn,error,info,debug}` — forbidden everywhere, including `output/**` and `tests/`. `.oxlintrc.json` sets `no-console: error` with no overrides. Report every occurrence.
 > - Platform env vars (`XDG_CONFIG_HOME`, `APPDATA`, `npm_config_prefix`) are read where they are used — `core/paths.ts`, `core/install-method.ts`, `core/auth/temp-config-home.ts`. `readEnv` owns the `MB_`/`METABASE_` family only; do not report the others.
@@ -174,14 +186,14 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 
 ## Subagent 6 — Code smells (correctness & readability)
 
-> Audit `packages/client/src/` and `packages/cli/src/` in the current repository for correctness and readability smells. Read-only.
+> Audit `packages/client/src/`, `packages/data-app/src/` and `packages/cli/src/` in the current repository for correctness and readability smells. Read-only.
 >
 > Find:
 >
 > - **Silent error swallows.** Empty `catch {}` blocks. `try`/`catch` whose handler returns a default value (`{}`, `[]`, `""`, `null`) instead of rethrowing or returning a typed error.
 > - **Placeholder fallbacks for absent state.** `?? ""`, `?? 0`, `?? []`, `?? {}` used to satisfy a type when the real semantic is "missing" or "error" rather than a genuine default. Inspect the surrounding context to judge — a literal default that's user-visible is fine; a coercion that hides a missing API field is not.
 > - **Boundary parsing without validation.** `JSON.parse(...)` whose result is consumed without a Zod schema or type guard. Network responses, file contents, env vars treated as already-typed.
-> - **Magic literals duplicated across files.** Numeric or string constants (timeouts, byte caps, exit codes, profile/account names, file modes like `0o600`, retry counts) appearing in 2+ files without a shared named constant. Run a ripgrep pass over likely culprits and report any literal with 2+ occurrences in distinct files, including pairs that straddle the two packages — a constant duplicated across the boundary belongs to whichever package owns the concept, exported for the other.
+> - **Magic literals duplicated across files.** Numeric or string constants (timeouts, byte caps, exit codes, profile/account names, file modes like `0o600`, retry counts) appearing in 2+ files without a shared named constant. Run a ripgrep pass over likely culprits and report any literal with 2+ occurrences in distinct files, including pairs that straddle two packages — a constant duplicated across the boundary belongs to whichever package owns the concept, exported for the other.
 > - **Boolean trap signatures.** Functions with 2+ boolean parameters; call sites passing 2+ positional booleans (`foo(true, false)`) where the call is not self-documenting.
 > - **Type guards that don't validate the narrowing.** `function isFoo(value): value is Foo` whose body checks a property weaker than what distinguishes `Foo` (e.g., narrowing to `NodeJS.ErrnoException` on the basis of `instanceof Error` alone). Quote the guard body.
 > - **Unreachable branches.** Code paths that cannot fire because an earlier branch returns first, or guards on conditions ruled out at the boundary.
@@ -192,7 +204,7 @@ Whole-tree non-deterministic audit. Where `/review` checks the diff, this checks
 
 ## Subagent 7 — Comment & file-size hygiene
 
-> Audit `packages/client/src/` and `packages/cli/src/` in the current repository for comment and size hygiene. Read-only.
+> Audit `packages/client/src/`, `packages/data-app/src/` and `packages/cli/src/` in the current repository for comment and size hygiene. Read-only.
 >
 > Find:
 >

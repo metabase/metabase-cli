@@ -18,20 +18,24 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
-    // `@metabase/client`'s export map names its built output, which is what a consumer installs and
-    // nothing this workspace should compile against. Every in-repo importer reads the source.
+    // The export maps of `@metabase/client` and `@metabase/data-app` name their built output, which
+    // is what a consumer installs and nothing this workspace should compile against. Every in-repo
+    // importer reads the source.
     "paths": {
       "@metabase/client": ["./packages/client/src/index"],
-      "@metabase/client/*": ["./packages/client/src/*"]
+      "@metabase/client/*": ["./packages/client/src/*"],
+      "@metabase/data-app/*": ["./packages/data-app/src/*"]
     }
   },
   "include": [
     "packages/cli/src/**/*",
     "packages/client/src/**/*",
+    "packages/data-app/src/**/*",
     "packages/env/src/**/*",
     "packages/env/e2e/**/*",
     "packages/cli/tsdown.config.ts",
     "packages/client/tsdown.config.ts",
+    "packages/data-app/tsdown.config.ts",
     "packages/env/tsdown.config.ts",
     "tests/**/*",
     "scripts/**/*"

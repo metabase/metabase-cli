@@ -2,7 +2,8 @@ import { assert, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { ConfigError, ValidationError } from "@metabase/client/errors";
-import { parseYaml, parseYamlResult, stringifyYaml } from "./yaml";
+
+import { parseYaml, parseYamlResult } from "./yaml";
 
 const Envelope = z.object({
   version: z.number(),
@@ -56,18 +57,5 @@ describe("parseYamlResult", () => {
     assert(!result.ok, "expected failure");
     expect(result.error).toBeInstanceOf(ConfigError);
     expect(result.error.message.startsWith("fixture: invalid YAML: ")).toBe(true);
-  });
-});
-
-describe("stringifyYaml", () => {
-  it("round-trips simple structures", () => {
-    const value = { version: 1, config: { name: "ws", databases: [{ id: 1 }, { id: 2 }] } };
-    const yaml = stringifyYaml(value);
-    expect(parseYamlResult(yaml, z.unknown())).toEqual({ ok: true, value });
-  });
-
-  it("emits flow-style-free output suitable for human reading", () => {
-    const yaml = stringifyYaml({ a: 1, b: [1, 2] });
-    expect(yaml).toBe("a: 1\nb:\n  - 1\n  - 2\n");
   });
 });

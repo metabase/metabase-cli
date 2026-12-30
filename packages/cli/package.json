@@ -41,6 +41,9 @@
     "yaml": "^2.8.4",
     "zod": "^4.0.0"
   },
+  "devDependencies": {
+    "@metabase/data-app": "workspace:*"
+  },
   "engines": {
     "node": ">=20.6"
   }
