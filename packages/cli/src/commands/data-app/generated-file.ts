@@ -3,18 +3,14 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import type { DataAppGeneratedFile, DataAppGeneratedFiles } from "@metabase/client/domain/data-app";
-import { chainRequestFailure, HttpError } from "@metabase/client/http/errors";
 import { dataAppPaths } from "@metabase/data-app";
+import { DATA_APP_CONTENT, type DataAppContentModel } from "@metabase/data-app/generate";
+import { writeCollectionFiles, writeDefinitionsFile } from "@metabase/data-app/node";
 
 import { renderSummary } from "../../output/render";
 import type { RenderOptions } from "../../output/types";
 import type { ResourceView } from "../../output/view";
-import {
-  DATA_APP_CONTENT,
-  type DataAppContentModel,
-  writeDataAppCollectionFiles,
-  writeProjectFile,
-} from "../../runtime/data-app-project";
+import { CURRENT_DIR } from "../../runtime/entity-files";
 
 export const GeneratedFileResult = z.object({ path: z.string() });
 type GeneratedFileResult = z.infer<typeof GeneratedFileResult>;
@@ -30,8 +26,8 @@ export async function writeGeneratedFile(
   file: DataAppGeneratedFile,
   opts: RenderOptions,
 ): Promise<void> {
+  await writeDefinitionsFile(CURRENT_DIR, slug, file);
   const path = join(dataAppPaths(slug).dir, file.path);
-  await writeProjectFile(path, file.contents);
   renderSummary({ path }, generatedFileResultView, `Wrote ${path}.`, opts);
 }
 
@@ -49,19 +45,8 @@ export async function writeGeneratedCollectionFiles(
   { slug, model, files }: GeneratedCollectionFiles,
   opts: RenderOptions,
 ): Promise<void> {
-  const path = await writeDataAppCollectionFiles(slug, model, files);
+  await writeCollectionFiles({ root: CURRENT_DIR, slug, model, generated: files });
+  const path = join(CURRENT_DIR, dataAppPaths(slug).collectionDir);
   const summary = `Wrote ${files.length} ${DATA_APP_CONTENT[model]} of data app ${slug} to ${path}.`;
   renderSummary({ path }, generatedFileResultView, summary, opts);
-}
-
-/** The answer to `request`, which the instance resolves the entity of `file` by; its refusal names the file. */
-export async function resolveForFile<T>(file: string, request: () => Promise<T>): Promise<T> {
-  try {
-    return await request();
-  } catch (error) {
-    if (error instanceof HttpError) {
-      throw chainRequestFailure(error, `${file}: ${error.userMessage}`);
-    }
-    throw error;
-  }
 }

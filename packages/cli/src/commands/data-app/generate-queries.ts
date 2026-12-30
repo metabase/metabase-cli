@@ -1,19 +1,18 @@
-import type { DataAppQueryDefinition } from "@metabase/client/domain/data-app";
-
 import {
-  entityExports,
   generatesFromExports,
+  queryFilesInput,
   SerializedQuestion,
-} from "../../core/data-app-definitions";
-import { loadDataAppQueryExports, readDataAppEntities } from "../../runtime/data-app-project";
+} from "@metabase/data-app/generate";
+import { loadQueryExports, readDataAppEntities } from "@metabase/data-app/node";
+
 import { CURRENT_DIR } from "../../runtime/entity-files";
 import { interruptSignal } from "../../runtime/interrupt";
 import { featureMention } from "../../runtime/command-help";
+import { runProcess } from "../../runtime/process";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import {
   GeneratedFileResult,
-  resolveForFile,
   writeGeneratedCollectionFiles,
   writeGeneratedFile,
 } from "./generated-file";
@@ -37,21 +36,19 @@ export default defineMetabaseCommand({
     const slug = parseSlug(args.slug);
     const client = await getClient();
     if (generatesFromExports(await client.verifiedServer({ signal: interruptSignal }))) {
-      const input = await loadDataAppQueryExports(slug);
+      const input = await loadQueryExports({
+        root: CURRENT_DIR,
+        slug,
+        run: runProcess,
+        signal: interruptSignal,
+      });
       const files = await client.dataApp.generateQueries(input, { signal: interruptSignal });
       await writeGeneratedCollectionFiles({ slug, model: "Card", files }, ctx);
       return;
     }
     const questions = await readDataAppEntities(CURRENT_DIR, slug, "Card", SerializedQuestion);
-    const exports = entityExports(questions);
-    const queries: DataAppQueryDefinition[] = [];
-    for (const { exportName, file, entity } of exports) {
-      const query = await resolveForFile(file, () =>
-        client.dataset.instanceQuery(entity.dataset_query, { signal: interruptSignal }),
-      );
-      queries.push({ name: exportName, entity_id: entity.entity_id, query });
-    }
-    const file = await client.dataApp.generateQueries({ queries }, { signal: interruptSignal });
+    const input = await queryFilesInput(client, questions, { signal: interruptSignal });
+    const file = await client.dataApp.generateQueries(input, { signal: interruptSignal });
     await writeGeneratedFile(slug, file, ctx);
   },
 });

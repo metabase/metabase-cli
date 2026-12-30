@@ -28,6 +28,8 @@ interface ProcessBinaryResult {
 }
 
 export class ProcessNotFoundError extends Error {
+  // Node's own code for it, which a caller that knows only Node's errors reads.
+  readonly code = "ENOENT";
   readonly command: string;
   constructor(command: string) {
     super(`command not found: ${command}`);

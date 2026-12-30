@@ -51,6 +51,34 @@
           }
         ]
       }
+    },
+    {
+      "files": [
+        "packages/data-app/src/generate.ts",
+        "packages/data-app/src/errors.ts",
+        "packages/data-app/src/table-query.ts",
+        "packages/data-app/src/yaml.ts"
+      ],
+      "rules": {
+        "unicorn/prefer-node-protocol": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": ["got", "axios", "node-fetch", "undici"],
+            "patterns": [
+              {
+                "group": ["node:*", "node:*/**"],
+                "message": "@metabase/data-app/generate and what it imports run without a node: module."
+              },
+              {
+                "group": ["./node", "./entities"],
+                "allowTypeImports": true,
+                "message": "The disk code of @metabase/data-app loads node: modules."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
