@@ -47,7 +47,7 @@ Then:
 - **Only when the request needs the app to add, change or delete rows**, settle data actions on the database it writes to now, before designing anything (`data-app-actions`, _Data actions on the database_): the user may turn them on, or choose an app without writes. An app that only reads skips this, and never asks about data actions.
 - Settle the **slug**, the `/apps/<slug>` URL: lowercase letters, digits and single dashes (`sales-overview`), at most 100 characters, and neither in `mb data-app list` nor under `<repo>/data_apps/`. If the app's purpose is unclear, ask "what's this app for?" and propose one.
 
-The app's questions and actions name their tables and metrics portably, so they resolve on this instance as they are; moving the app to another instance needs more (_Change, move, delete_).
+The app's questions and actions name their tables and metrics portably, so they resolve on this instance as they are; moving the app to another instance needs more (`references/change-move-delete.md`).
 
 ## Scaffold and install
 
@@ -211,15 +211,4 @@ A viewer needs one of their groups assigned to the app (otherwise "You don't hav
 
 ## Change, move, delete
 
-Every change below is one commit, pushed and imported (_Release_).
-
-- **Turn off:** `mb data-app set-enabled <slug> false`. **Rename:** `name` in `data_app.yaml` (also `description`, `allowed_hosts`); the app's collection keeps its name, `Data App: <slug>`.
-- **Outdated:** an app Data Studio lists as _Outdated_ targets an older data-app contract: it won't open for anyone, and only admins see it, until it's migrated. Tell the user; don't change its code ad hoc.
-- **Move to another instance:** import the repository there. The app, its collection, questions and actions keep their entity IDs, so the same bundle runs there; an action needs its database's actions toggle on there too. `dist/index.js` changes only through `npm run build`. The app's `.gitignore` keeps `node_modules/` out, and `<repo>/.gitignore` keeps `.env.local` out.
-<!-- requires: dataAppSchemaGeneration -->
-- **Its tables there:** the import doesn't check that the questions' tables are published on that instance, so the Library content they read goes in the same repository (`git-sync`, "Published table metadata").
-  <!-- /requires -->
-  <!-- requires: dataAppGeneratedTypeScript, serializationLint -->
-- **Its tables there:** the questions and actions name their tables by database, schema and table name, so that instance needs the same ones, with whatever metrics, measures and segments the questions use.
-<!-- /requires -->
-- **Delete:** confirm with the user, then delete `data_apps/<slug>/`, `collections/data_apps/data_app__<slug>.yaml` and `collections/data_apps/data_app__<slug>/` in a commit of your own, push, and import.
+Turning an app off, renaming, an _Outdated_ app, moving it to another instance and deleting it: `references/change-move-delete.md`. Confirm with the user before deleting an app.

@@ -24,7 +24,7 @@ Read both before forming any judgment. All other rules required for this review 
 
 ## Project layering (memorize)
 
-A bun workspace with three packages, `packages/client`, `packages/cli` and `packages/env`, which `docs/architecture.md` describes. The e2e tier lives at the repo root under `tests/e2e/` and drives the built binary; unit tests sit beside their source under `packages/<p>/src/**/*.test.ts`.
+A bun workspace with three packages, `packages/client`, `packages/cli` and `packages/env`, which `docs/architecture.md` describes. The e2e tier lives at the repo root under `tests/e2e/` and drives the built binary; unit tests sit beside their source under `packages/<p>/src/**/*.test.ts`. The data-app template's code (`packages/cli/skill-data/data-app/template/src/`) is tested from `tests/data-app-template/`, outside the template, so neither the npm package nor a scaffolded app carries their tests.
 
 ```
 packages/client/src/
