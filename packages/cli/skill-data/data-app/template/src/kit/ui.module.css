@@ -30,6 +30,12 @@
     margin: 0;
   }
 
+  :where(.root) :where(fieldset, legend) {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+
   :where(.root) :where(button, input, select, textarea) {
     font: inherit;
     color: inherit;
