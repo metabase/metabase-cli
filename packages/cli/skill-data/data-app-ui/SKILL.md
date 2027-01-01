@@ -1,6 +1,6 @@
 ---
 name: data-app-ui
-description: Write a Metabase data app's UI — what the sandbox blocks and what replaces it, external APIs through `allowed_hosts`, layout and sizing, the SDK theme, a custom error state, the SDK components on offer, a Metabase chart versus a hand-drawn one and its visualization settings, pages with `DataAppRouter`, and what the app may show. Triggers — "change the layout", "theme the app", "add a page", "link between pages", "call an external API from the app", "the chart overflows", "invisible chart labels", "make it look like our brand". Creating and publishing is `data-app`; its data is `data-app-data`.
+description: Write a Metabase data app's UI — what the sandbox blocks and what replaces it, external APIs through `allowed_hosts`, layout and sizing, the look and a brand color (`npm run brief`), a custom error state, the SDK components on offer, a Metabase chart versus a hand-drawn one and its visualization settings, pages with `DataAppRouter`, and what the app may show. Triggers — "change the layout", "theme the app", "add a page", "link between pages", "call an external API from the app", "the chart overflows", "invisible chart labels", "make it look like our brand". Creating and publishing is `data-app`; its data is `data-app-data`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataApps]
 ---
@@ -9,7 +9,24 @@ requires: [dataApps]
 
 Before changing an existing app, pass its checks, React 19 among them (`data-app`, _An existing project_).
 
-Everything here runs inside the sandbox, the same in the dev preview as in Metabase; check each change in the preview and its diagnostics feed (`data-app`).
+Everything here runs in the sandbox, in the dev preview as in Metabase; check each change in the preview and its diagnostics feed (`data-app`).
+
+<!-- Adapted from Impeccable and Anthropic's frontend-design skill (Apache-2.0) and Hallmark (MIT): see NOTICE-visual-design.md beside this skill. -->
+
+## Floor
+
+The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. Item 2, the brief and _Visual design_ apply only where `package.json` has `brief` (`data-app`, _An existing project_).
+
+1. Every figure comes from a query: no invented metric, status, trend or "live" label.
+2. Every color and font is the instance's look: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
+3. Type and space come from the theme's scales (`src/index.css`): no Tailwind value in brackets in a page file; a part of your own in `src/components/` may hold exact geometry. `cn` comes from `@/lib/utils`.
+4. Names, never ids (another table's names come through a column marked `type/FK`, `data-app-data`); labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code); rows that repeat one another merge with a count. Every quantity carries its unit. A column that says the same on every row is said once, in the title.
+5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value: a skeleton at the content's height (`Skeleton`), an error in the reader's words, and an empty state that says which kind of empty ("No orders this week").
+6. On a phone nothing overflows the page and no table is cut by its card.
+7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
+8. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons.
+9. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
+10. The look `npm run brief` writes, and a filled `BRIEF.md`, before any UI code.
 
 ## Source
 
@@ -22,10 +39,26 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## What the app shows
 
-- Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
+- Only what Metabase returned, or deterministic transforms of it: no sample data, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semantic_type` (`mb field get <field-id> --json`), or the user, says so.
-- Every panel has a loading state at the content's height (`Skeleton`), its error, and an empty state for no rows — never an empty slot or a stale value.
 - Label with names, not ids (another table's names come through a column marked `type/FK`, `data-app-data`, _Questions_); currency to two decimals, counts as integers; a `null` name or breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists with a limit, pages or a scroll area.
+
+## Visual design
+
+Where `package.json` has `brief` (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
+
+1. `npm run brief -- --playbook none --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 1); `<look>` is `none` unless this step gives the read; `--brand <#RRGGBB>` for a color the request names.
+   <!-- requires: whitelabelLook -->
+   `<look>` is the instance's colors and font, read with an admin profile: `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("application-colors", "application-font", "application-font-files"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {env: map(select(.is_env_setting) | .env_name)}')"`. Where an environment variable sets one of them, Metabase hides its value and the brief refuses the read: ask the user what it holds and pass the read again with that setting in place of its `env` entry, or pass `--instance none` and say in your final message that the app has Metabase's look.
+   <!-- /requires -->
+2. Fill in every line of `BRIEF.md`: the job, and your own idea for this app (`references/visual-design.md`, section 2).
+3. Build it, Metabase charts first, from the primitives in `src/components/ui`, the template's behavior (`references/components.md`) and parts of your own in `src/components/`, on the theme's scales.
+4. End your final message with the brief's "Tell the user" line: what you built and why.
+
+```bash
+mb skills get data-app-ui --full --max-bytes 0 --json \
+  | jq -r '.data[0].references[] | select(.path == "references/visual-design.md") | .content'
+```
 
 ## What the sandbox blocks
 
@@ -50,23 +83,23 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Layout
 
-- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot`, which `src/index.tsx` mounts around `App`, does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root of your own with `min-height: 100vh`, the region with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
+- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot` does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root of your own with `min-height: 100vh`, the region with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
 - SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Never a fixed pixel width. A KPI needs little: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`.
 - `AppRoot` holds the look's tokens, the page ground and a scoped reset. Every grid or flex child of your own gets `min-w-0`. On a phone (`useNarrow()`), stack the page to one column.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
 ## Theme
 
-`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from Metabase's colors and font in `src/kit/tokens.ts`: never change it, or the theme. It hands the SDK the tokens' mode as its `preset`, their text, grounds, hover tint, focus ring, up and down and chart colors, and the font; every other color stays Metabase's own.
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change the theme, nor either of those beyond the mode and grounds a dark app sets (`references/visual-design.md`, section 1). It hands the SDK the tokens' mode as its `preset`, their text, grounds, hover tint, focus ring, up and down and chart colors, the font and the look's brand where it has one; every other color stays Metabase's own. A requested brand color goes through `npm run brief` (`--brand`), never the theme.
 
 **Error state.** A question the SDK can't load, "Question not found" among them, shows `AppError` (`src/kit/ui.tsx`, `providerProps.errorComponent` in `src/index.tsx`): keep its words generic, never its `message`, and use no data hooks. A query that runs and fails shows Metabase's own error instead, with the database's message. The dev preview's diagnostics feed records a failed request's server text.
 
 ## SDK components
 
-| Import                | For                                                                                     |
-| --------------------- | --------------------------------------------------------------------------------------- |
-| `StaticQuestion`      | A chart, KPI or table without drill-through — the default.                              |
-| `InteractiveQuestion` | One meant to be explored: drill-through, chart switching; pass `isSaveEnabled={false}`. |
+| Import                | For                                                        |
+| --------------------- | ---------------------------------------------------------- |
+| `StaticQuestion`      | A chart, KPI or table without drill-through — the default. |
+| `InteractiveQuestion` | One meant to be explored: drill-through, chart switching.  |
 
 Both take the `card` built from `useMetabaseQueryObject` (`data-app-data`). Dashboards and the authoring components (`CreateQuestion`, `CreateDashboardModal`, saving from the editor) don't work in an app: an app can't save content.
 
