@@ -13,7 +13,20 @@ A dashboard: a page people check to see how things are going, whether anything i
 - **Point at what needs attention.** The exceptions, worst first, each with its number against its threshold and the detail one click away. When the data has rows people decide on, each exception carries its action (Approve, Flag) through `useAction`: the reader acts where they notice.
 - **Set each item against its target** when the data has targets: a table of each item, its target and how far off it is reads at a glance.
 - **One range for the page.** Every figure covers the range the page names, ending at the last complete period (`resolveRange`), with each change compared with the range before it. A region on another span says so in its note ("All time").
-- **The form is yours.** A dashboard needn't be headline figures, a trend, pairs of charts and a table: it may lead with one question and its answer, put the rows themselves first, or repeat one small chart per subject. How many figures lead, which displays answer which question, and how the page is arranged come from this data and this reader, not from another dashboard.
+
+## Lay it out from the data
+
+Read the data before the layout: what the reader checks, what it is measured against, how it splits and when it happens. That shape picks how many figures lead, which displays answer which question, and how the page is arranged:
+
+- A few measures the reader checks first, each against the period before: headline figures over the main trend.
+- An hour and a weekday: a heatmap of hour by weekday.
+- Many subjects (stores, regions, products): small multiples, one small chart each on one shared `scale`, from the largest subject's value.
+- A target: each subject's progress against it, the furthest behind first.
+- Events in order (incidents, changes, deliveries): a timeline.
+- Dates ahead (deliveries, renewals, shifts): a calendar or a schedule.
+- Two sources that should match: the gap between them over time, and where it is widest.
+- A few exceptions that matter more than the totals: the exceptions lead, the trend under them.
+- One question the reader comes with: the question and its answer lead, the rest explains it.
 
 ## Floor
 

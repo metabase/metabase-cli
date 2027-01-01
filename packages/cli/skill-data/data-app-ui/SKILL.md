@@ -13,7 +13,7 @@ Everything here runs in the sandbox, in the dev preview as in Metabase; check ea
 
 ## Kind
 
-Name the kind of app the request is for before you write UI, without stopping to ask, and read its playbook: the kind's good practice and its floor, never a layout. The page and its own parts are yours.
+Name the kind of app the request is for before you write UI, without stopping to ask, and read its playbook: the kind's good practice, layouts and floor. The page and its own parts are yours.
 
 - **Dashboard**, read at a glance: the request names a dashboard, monitor, overview, status or health, how something trends, or whether it's wrong. `references/playbook-monitor.md`.
 
@@ -57,12 +57,12 @@ The **floor** binds every app, even when nothing else here is read. The template
 
 Where `package.json` has `brief` (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
 
-1. Name the kind and its playbook (_Kind_), and read its `references/playbook-<name>.md`: the kind's good practice and its floor.
+1. Name the kind and read its playbook (_Kind_).
 2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `<look>` is `none` unless this step gives the read; `--brand <#RRGGBB>` for a color the request names.
    <!-- requires: whitelabelLook -->
    `<look>` is the instance's colors and font, read with an admin profile: `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("application-colors", "application-font", "application-font-files"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {env: map(select(.is_env_setting) | .env_name)}')"`. Where an environment variable sets one of them, Metabase hides its value and the brief refuses the read: ask the user what it holds and pass the read again with that setting in place of its `env` entry, or pass `--instance none` and say in your final message that the app has Metabase's look.
    <!-- /requires -->
-3. Fill in every line of `BRIEF.md`: the job, and your own idea for this app (`references/visual-design.md`, section 3).
+3. Fill in every line of `BRIEF.md`: the job, the layout and your own idea for this app (`references/visual-design.md`, section 3).
 4. Build it, Metabase charts first, from the primitives in `src/components/ui`, the template's behavior (`references/components.md`) and parts of your own in `src/components/`, on the theme's scales.
 5. Polish the page the preview drew (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: what you built and why.
