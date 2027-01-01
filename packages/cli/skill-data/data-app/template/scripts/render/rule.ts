@@ -1,8 +1,10 @@
+import type { PlaybookName } from "../brief";
 import type { ViewFacts } from "../page-facts";
 import type { ColorPair } from "./low-contrast";
 
 export interface RenderSettings {
   brand: ColorPair[];
+  playbook: PlaybookName | null;
 }
 
 export interface RenderRule<Name extends string> {
