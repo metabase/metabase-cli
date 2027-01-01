@@ -1,0 +1,160 @@
+/*
+ * Tailwind and the shadcn/ui primitives in src/components/ui, colored from the instance's
+ * appearance settings: src/kit/tokens.ts sets those colors as variables on the app's root,
+ * and @theme below maps shadcn's color names onto them.
+ *
+ * Tailwind's own reset (preflight) is left out, because the SDK's components share the page.
+ * The reset below is scoped to the app's root and stops at Metabase's own components.
+ */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+
+/* Read classes from src only, so a build, notes or a parent folder adds no unused utilities. The
+   cn tables name every class the merge knows, used or not. */
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+@source not "./lib/cn-tables.ts";
+
+/* A separator or a toggle group states its direction in `data-orientation`. */
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
+
+/* `dark:` follows the look's mode, which the root writes in `data-mode`, not the OS setting. */
+@custom-variant dark (&:where([data-app-root][data-mode="dark"], [data-app-root][data-mode="dark"] *));
+
+@theme inline {
+  --color-foreground: var(--app-text);
+  --color-card: var(--app-surface);
+  --color-card-foreground: var(--app-text);
+  --color-primary: var(--app-primary);
+  --color-primary-foreground: var(--app-on-primary);
+  --color-secondary: var(--app-surface-subtle);
+  --color-secondary-foreground: var(--app-text);
+  --color-muted: var(--app-surface-subtle);
+  --color-muted-foreground: var(--app-text-secondary);
+  --color-destructive: var(--app-negative-ink);
+  --color-border: var(--app-border);
+  --color-input: var(--app-border-strong);
+  --color-ring: var(--app-accent-ink);
+
+  --color-page: var(--app-bg);
+  --color-surface: var(--app-surface);
+  --color-surface-subtle: var(--app-surface-subtle);
+  --color-surface-hover: var(--app-surface-hover);
+  --color-border-strong: var(--app-border-strong);
+  --color-ink: var(--app-text);
+  --color-ink-secondary: var(--app-text-secondary);
+  --color-brand: var(--app-accent);
+  --color-brand-ink: var(--app-accent-ink);
+  --color-brand-subtle: var(--app-accent-subtle);
+  --color-brand-hover: var(--app-accent-hover);
+  --color-on-brand: var(--app-on-accent);
+  --color-mark: var(--app-mark);
+  --color-on-mark: var(--app-on-mark);
+  --color-positive: var(--app-positive);
+  --color-positive-ink: var(--app-positive-ink);
+  --color-positive-subtle: var(--app-positive-subtle);
+  --color-warning: var(--app-warning);
+  --color-warning-ink: var(--app-warning-ink);
+  --color-warning-subtle: var(--app-warning-subtle);
+  --color-negative: var(--app-negative);
+  --color-negative-ink: var(--app-negative-ink);
+  --color-negative-subtle: var(--app-negative-subtle);
+
+  --font-heading: var(--font-display);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+
+  --shadow-card:
+    0 1px 2px color-mix(in srgb, var(--app-shadow-ink) 5%, transparent),
+    0 6px 20px -8px color-mix(in srgb, var(--app-shadow-ink) 8%, transparent);
+  --shadow-card-raised:
+    0 2px 4px color-mix(in srgb, var(--app-shadow-ink) 6%, transparent),
+    0 10px 28px -10px color-mix(in srgb, var(--app-shadow-ink) 14%, transparent);
+}
+
+@theme {
+  --radius: 0.625rem;
+
+  --breakpoint-sm: 45rem;
+  --breakpoint-md: 56.25rem;
+
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 650;
+  --text-section: 1.125rem;
+  --text-section--line-height: 1.3;
+  --text-section--letter-spacing: -0.01em;
+  --text-section--font-weight: 650;
+  --text-card-title: 0.9375rem;
+  --text-card-title--line-height: 1.35;
+  --text-card-title--font-weight: 600;
+  --text-lead: 0.9375rem;
+  --text-lead--line-height: 1.5;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.45;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.35;
+  --text-kicker: 0.75rem;
+  --text-kicker--line-height: 1.3;
+  --text-kicker--letter-spacing: 0.1em;
+  --text-kicker--font-weight: 700;
+  --text-figure: 1.75rem;
+  --text-figure--line-height: 1.1;
+  --text-figure--letter-spacing: -0.02em;
+  --text-figure--font-weight: 650;
+
+  --spacing-gutter: 2rem;
+  --spacing-gutter-phone: 1rem;
+  --spacing-region: 1rem;
+  --spacing-section: 3rem;
+  --spacing-section-phone: 2.25rem;
+
+  --container-page: 80rem;
+  --container-record: 40rem;
+  --container-measure: 68ch;
+}
+
+@layer base {
+  :where([data-app-root]) :where(*):not(:where(.mb-wrapper *)),
+  :where([data-app-root]) :where(*):not(:where(.mb-wrapper *))::before,
+  :where([data-app-root]) :where(*):not(:where(.mb-wrapper *))::after {
+    border: 0 solid var(--app-border);
+  }
+
+  :where([data-app-root]) :where(button, input, select, textarea):not(:where(.mb-wrapper *)) {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  :where([data-app-root]) :where(button, [role="button"]):not(:where(.mb-wrapper *)) {
+    cursor: pointer;
+  }
+
+  :where([data-app-root]) :where(table):not(:where(.mb-wrapper *)) {
+    border-collapse: collapse;
+    text-indent: 0;
+  }
+
+  :where([data-app-root]) :where(th):not(:where(.mb-wrapper *)) {
+    font-weight: inherit;
+    text-align: inherit;
+  }
+
+  :where([data-app-root]) :where(ol, ul, menu):not(:where(.mb-wrapper *)) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  :where([data-app-root]) :where(a):not(:where(.mb-wrapper *)) {
+    color: inherit;
+    text-decoration: inherit;
+  }
+}
