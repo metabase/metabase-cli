@@ -10,6 +10,9 @@ export interface FontFile {
 export interface Look {
   brand: string | null;
   charts: readonly string[];
+  // A breakout's colors while its values fit them: shades of the color a request names where the
+  // instance sets no chart colors of its own, else the chart series.
+  breakout: readonly string[];
   font: string;
   // The family `fontFiles` are declared under.
   fontFamily: string;
@@ -29,6 +32,11 @@ export const FONT_STACK = `${METABASE_FONT}, ${SYSTEM_FONTS}`;
 // The family Metabase declares the instance's own font files under.
 export const CUSTOM_FONT_FAMILY = "Custom";
 
+export const WHITE = "#FFFFFF";
+export const NEAR_BLACK = "#1C1B1A";
+export const BLACK = "#000000";
+export const BROWN = "#401000";
+
 export const METABASE_BRAND = "#509EE3";
 export const METABASE_CHARTS: readonly string[] = [
   METABASE_BRAND,
@@ -40,3 +48,20 @@ export const METABASE_CHARTS: readonly string[] = [
   "#98D9D9",
   "#7172AD",
 ];
+
+export const CATEGORY_SEEDS = {
+  red: "#C2504A",
+  orange: "#D07A3A",
+  amber: "#B48B2C",
+  yellow: "#A39233",
+  green: "#5E9A55",
+  teal: "#3E9A93",
+  blue: "#4A7FBF",
+  purple: "#8466B5",
+  pink: "#C2608F",
+  brown: "#8A5A3B",
+  tan: "#A98C6B",
+  grey: "#8A8F98",
+} as const;
+
+export type HueName = keyof typeof CATEGORY_SEEDS;
