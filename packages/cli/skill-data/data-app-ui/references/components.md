@@ -56,3 +56,11 @@ Optional: use them as they are, or build the frame your app needs.
 | `Figure` | One number or one chart with what it means: never a number alone. | `value`, formatted, fitted to the column, `null` while loading; `label`, what it counts; `note`, what makes it news; `source`; `period`, `formatWindow(completeWindow(…))`; `chart`, `(width) => <StaticQuestion …/>`. |
 
 `Article` and `Chapter` (`src/components/app/story.tsx`) are one long read's frame: read them as an example, never as the layout a long read must take.
+
+## Stories of cards and slides
+
+Story cards and a deck have no shipped parts: each is the story's own component (`StoryCard`, `Slide`), built from the primitives and the scales, with `Figure` and `Num accent` inside.
+
+- **The card bar.** Story cards' bar: the story's name, "Card 2 of 6", and a previous and a next button. An arrow at either end stays focusable with `aria-disabled="true"`, never `disabled`, so focus and the keys stay in the story, and is dimmed with `aria-disabled:opacity-50`.
+- **A deck's arrows.** A deck is the slide alone, filling the window: no bar, name, count or pager. Two small, quiet arrow buttons sit at the slide's left and right edges, over its margin, never pushing it off the first screen, big enough to tap on a phone, with `aria-label` "Previous slide" and "Next slide"; at either end the arrow is disabled as the card bar's are. A visually hidden `aria-live="polite"` line says which slide of how many.
+- **Keys.** The deck is a `<section tabIndex={-1}>` with `aria-roledescription` ("story", "slide deck") and `aria-label`, focused on mount with `focus({ preventScroll: true })` so its keys work at once. It is a container, not a control, so it draws no ring of its own (`outline-none`), and neither does a card that takes the focus; its buttons keep their `:focus-visible` ring. Its keys are in its own `onKeyDown`: → ↓ PageDown and Space go on, ← ↑ PageUp back, Home and End to either end, never past one; Space on a focused button presses the button instead. A deck moves on its arrows and its keys alone: no click on half a slide, no swipe.
