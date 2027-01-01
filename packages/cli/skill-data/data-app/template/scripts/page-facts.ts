@@ -1,6 +1,8 @@
 import { appFacts } from "./render/blank";
 import { errorTextFacts } from "./render/chart-error";
+import { chartFacts } from "./render/charts";
 import { textPairFacts } from "./render/low-contrast";
+import { metabaseTableFacts } from "./render/metabase-tables";
 import { overflowFacts } from "./render/overflow";
 import { PAGE_HELPERS } from "./render/page";
 import type { PageHelpers } from "./render/page";
@@ -16,8 +18,10 @@ export interface CollectArgs {
 const FACTS = {
   appFacts,
   overflowFacts,
+  chartFacts,
   errorTextFacts,
   loadingFacts,
+  metabaseTableFacts,
   periodFacts,
   textPairFacts,
 };
@@ -51,8 +55,10 @@ export function collectFacts({ view }: CollectArgs) {
     view,
     ...facts.appFacts(page),
     ...facts.overflowFacts(page),
+    ...facts.chartFacts(page),
     ...facts.errorTextFacts(page),
     ...facts.loadingFacts(page),
+    ...facts.metabaseTableFacts(page),
     ...facts.periodFacts(page),
     ...facts.textPairFacts(page),
   };
