@@ -16,3 +16,5 @@ export { Facts } from "./facts";
 export type { Fact, FactsLayout } from "./facts";
 export { PeriodPicker } from "./period-picker";
 export { RangeBar } from "./range-bar";
+export { Article, Chapter, ContentsRail, Figure, readingMinutes, readingPosition } from "./story";
+export type { ChapterEntry, ReadingPosition } from "./story";

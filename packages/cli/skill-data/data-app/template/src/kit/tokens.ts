@@ -197,6 +197,10 @@ export function deriveTokens(
     charts: brand === null ? charts : seriesOf(charts, brand, brandSet.accentLine),
     breakout: brand === null ? breakout : seriesOf(breakout, brand, brandSet.accentLine),
     hues: CATEGORY_SEEDS,
+
+    storyPaper: grounds.bg,
+    storyInk: grounds.text,
+    storyInkMuted: grounds.textSecondary,
   };
 }
 
@@ -204,7 +208,7 @@ export type Tokens = ReturnType<typeof deriveTokens>;
 
 type TokenStyle = CSSProperties & Record<`--${string}`, string>;
 
-const OWN_PREFIX = /^(?:font|radius)[A-Z]/;
+const OWN_PREFIX = /^(?:font|radius|story)[A-Z]/;
 
 function rootStyle(tokens: Tokens): TokenStyle {
   const style: TokenStyle = { colorScheme: tokens.mode };

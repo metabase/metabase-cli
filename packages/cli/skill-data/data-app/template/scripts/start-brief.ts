@@ -10,6 +10,7 @@ import {
   INSTANCE_READ,
   NO_INSTANCE,
   brandOf,
+  familiesLine,
   instanceLine,
   instanceOf,
   lookFromInstance,
@@ -64,7 +65,7 @@ function requestedBrand(value: string | undefined): string | null {
 
 function writeLook(folder: string, look: Look): string {
   writeFileSync(join(folder, LOOK_FILE), lookSource(look), "utf8");
-  return `Wrote ${LOOK_FILE}, the look ${lookPhrase(look)}, series ${look.charts.join(", ")}. It is the instance's, not the app's: never edit it.`;
+  return `Wrote ${LOOK_FILE}, the look ${lookPhrase(look)}, series ${look.charts.join(", ")}. It is the instance's, not the app's: never edit it.\nStory ${familiesLine(look)}`;
 }
 
 function readArgs(args: string[]) {
