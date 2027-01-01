@@ -27,18 +27,21 @@ const ERROR_TEXTS = [
   "To run your code",
 ];
 
-// Where an error shows: inside Metabase's own components and the kit's alerts, never in the app's
-// data, whose rows may say the same words.
 export function errorTextFacts(page: PageHelpers) {
-  const regions = [...document.querySelectorAll('.mb-wrapper, [role="alert"]')];
-  return { errorText: regions.map(page.textOf).join("\n") };
+  return { errorText: page.errorRegions(document).map(page.textOf).join("\n") };
+}
+
+// The kit's own states write a typographic apostrophe ("This chart didn’t load").
+export function errorsIn(text: string): string[] {
+  const plain = text.replace(/’/g, "'");
+  return ERROR_TEXTS.filter((error) => plain.includes(error));
 }
 
 export const chartError: RenderRule<"chart-error"> = {
   name: "chart-error",
   fix: "fix the question the panel runs (its name, its columns, its runtime clauses) and the columns its chart settings' `graph.dimensions` and `graph.metrics` name",
   check: ({ errorText }) => {
-    const errors = ERROR_TEXTS.filter((text) => errorText.includes(text));
+    const errors = errorsIn(errorText);
     return errors.length > 0 ? [`The page shows ${errors.map(quoted).join(", ")}.`] : [];
   },
 };
