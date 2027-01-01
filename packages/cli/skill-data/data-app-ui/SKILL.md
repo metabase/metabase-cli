@@ -15,7 +15,7 @@ Everything here runs in the sandbox, in the dev preview as in Metabase; check ea
 
 ## Floor
 
-The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. Item 2, the brief and _Visual design_ apply only where `package.json` has `brief` (`data-app`, _An existing project_).
+The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. Item 2, the brief and _Visual design_ apply only where `package.json` has `brief`, and item 11 where it has `check:design` (`data-app`, _An existing project_).
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
 2. Every color and font is the instance's look: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
@@ -27,6 +27,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 8. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons.
 9. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 10. The look `npm run brief` writes, and a filled `BRIEF.md`, before any UI code.
+11. Run `npm run check:design` after your last edit, and fix every FAIL.
 
 ## Source
 
@@ -155,4 +156,4 @@ Needs Metabase 66 or later, with the SDK on `0.66` or later. `window.print()` an
 
 ## Before handoff
 
-`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).
+`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Run `npm run check:design` and fix every FAIL. Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).
